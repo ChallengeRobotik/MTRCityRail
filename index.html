@@ -7,7 +7,7 @@
 <style>
 :root{--navy:#002a54;--teal:#0a8a86;--bg:#d9d9d9;--panel:#c8c8c8;--ink:#161616}
 *{box-sizing:border-box;margin:0}
-body{font-family:"Trebuchet MS","Segoe UI",sans-serif;background:var(--bg);color:var(--ink);min-height:100vh}
+body{font-family:Parisine,"Trebuchet MS","Segoe UI",sans-serif;background:var(--bg);color:var(--ink);min-height:100vh}
 button{font:inherit;cursor:pointer;border:0}
 .top{background:#222;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:7px 12px;font-weight:700;font-size:14px}
 .clock{background:#111;color:#ffa21a;border:2px solid #444;border-radius:4px;padding:2px 10px;font-family:Consolas,monospace;font-size:13px}
@@ -70,6 +70,8 @@ button{font:inherit;cursor:pointer;border:0}
 .wave i{width:5px;height:6px;background:#fff;border-radius:3px}
 .wave.on i{animation:w .8s ease-in-out infinite}.wave.on i:nth-child(2n){animation-delay:.2s}.wave.on i:nth-child(3n){animation-delay:.4s}
 @keyframes w{50%{height:32px}}
+.card div.bg{position:absolute;inset:0}.bdg{position:absolute;top:10px;left:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#000;border:2px solid #fff}
+select{padding:6px;margin:3px 3px 3px 0;border:1px solid #888;border-radius:3px;width:100%;max-width:300px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -79,7 +81,7 @@ button{font:inherit;cursor:pointer;border:0}
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 /* ================= CONFIG ================= */
-const CID = 'VOTRE_CLIENT_ID_DISCORD';           // ← à remplacer (Discord Developer Portal)
+const CID = '1581360558266130553';   // Identifiant du client Discord (public)
 const BASE = location.pathname.includes('/MTRCityRail/') ? '/MTRCityRail/' : '/';
 const SITE = location.origin + BASE;
 const N = 'https://image.noelshack.com/fichiers/2026/50/6/';
@@ -98,25 +100,37 @@ const LINES = {
  '7bis':{id:'7bis',c:'#83c491',img:N+'1797094040-ligne-7bis-mf88.jpg',st:S("Louis Blanc|Jaurès|Bolivar|Buttes Chaumont|Botzaris|Danube|Place des Fêtes|Pré-Saint-Gervais")},
  '3bis':{id:'3bis',c:'#a0d3e1',img:N+'1797094047-ligne-3bis-mf67.jpg',st:S("Gambetta|Pelleport|Saint-Fargeau|Porte des Lilas")}};
 const ORDER = ['1','8','11','7bis','3bis'];
+const COL={'2':'#0064b0','3':'#9f9825','4':'#c04191','5':'#f28e42','6':'#83c491','7':'#f3a4ba','9':'#d5c900','10':'#e3b32a','12':'#00814f','13':'#98d4e2','14':'#662483',A:'#e2231a',B:'#5291ce',C:'#f99d1c',D:'#5e9620',E:'#bd76a1'};
+Object.keys(COL).forEach(id=>LINES[id]={id,c:COL[id],img:'',st:[]});
+const ALL=['1','2','3','3bis','4','5','6','7','7bis','8','9','10','11','12','13','14','A','B','C','D','E'];
+const lbl=id=>/^[A-E]$/.test(id)?'RER '+id:'Métro '+id;
+const BASEST={};Object.values(LINES).forEach(L=>BASEST[L.id]=L.st.slice());
+const REPO=new Set();
+const lsGet=()=>{try{return JSON.parse(localStorage.mtrSt||'{}')}catch(e){return{}}};
+function merge(o,repo){Object.entries(o||{}).forEach(([l,a])=>{if(LINES[l]&&Array.isArray(a))a.forEach(n=>{if(typeof n==='string'&&n.trim()&&!LINES[l].st.includes(n)){LINES[l].st.push(n);if(repo)REPO.add(l+'|'+n)}})})}
 const slug = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/['’]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const pid = (l,n) => ('mtrcr-'+l+'-'+slug(n)).toLowerCase();
 const url = (l,n) => SITE + slug(n) + '/' + l;
 const $ = (s,e=document) => e.querySelector(s);
 const toast = t => {const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2600)};
 const app = $('#app');
+const esc = x => String(x).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 
 /* ================= ROUTAGE ================= */
+document.head.insertAdjacentHTML('beforeend',`<style>@font-face{font-family:Parisine;font-weight:400;src:url(${BASE}fonts/Parisine-Regular.woff2) format("woff2"),url(${BASE}fonts/Parisine-Regular.ttf) format("truetype")}@font-face{font-family:Parisine;font-weight:700;src:url(${BASE}fonts/Parisine-Bold.woff2) format("woff2"),url(${BASE}fonts/Parisine-Bold.ttf) format("truetype")}</style>`);
 const parts = location.pathname.slice(BASE.length).split('/').filter(Boolean);
-if (parts.length >= 2) listener(decodeURIComponent(parts[0]), decodeURIComponent(parts[1]));
-else admin();
+fetch(BASE + 'stations.json').then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => {
+  merge(j, 1); merge(lsGet(), 0);
+  parts.length >= 2 ? listener(decodeURIComponent(parts[0]), decodeURIComponent(parts[1])) : admin();
+});
 
 /* ================= PAGE AUDITEUR (/Station/Ligne) ================= */
 function listener(sl, ln){
-  const L = LINES[ln.toLowerCase()], name = L && L.st.find(n => slug(n).toLowerCase() === sl.toLowerCase());
+  const L = Object.values(LINES).find(x => x.id.toLowerCase() === ln.toLowerCase()), name = L && (L.st.find(n => slug(n).toLowerCase() === sl.toLowerCase()) || sl.replace(/-/g, ' '));
   document.title = 'MTR CityRail – ' + (name || 'Station inconnue');
-  if (!name){ app.innerHTML = `<div class="center"><div class="box"><h1>Station introuvable</h1><p>« ${sl} » n'existe pas sur la ligne ${ln}.</p></div></div>`; return; }
-  app.innerHTML = `<div class="center" style="background-image:linear-gradient(#000a,#000a),url(${L.img})"><div class="box">
-    <div style="color:${L.c};font-weight:700">Ligne ${L.id}</div><div class="big">${name}</div>
+  if (!name){ app.innerHTML = `<div class="center"><div class="box"><h1>Ligne introuvable</h1><p>La ligne « ${esc(ln)} » n'existe pas.</p></div></div>`; return; }
+  app.innerHTML = `<div class="center" style="background-color:${L.c};background-image:linear-gradient(#000a,#000a)${L.img ? ',url(' + L.img + ')' : ''}"><div class="box">
+    <div style="color:${L.c};font-weight:700">${lbl(L.id)}</div><div class="big">${esc(name)}</div>
     <div class="wave" id="w">${'<i></i>'.repeat(9)}</div>
     <p id="st">Touchez pour activer le son de la station.</p>
     <button class="discord" id="on" style="background:#fff;color:#000">Activer le son</button><audio id="au" autoplay></audio></div></div>`;
@@ -155,7 +169,7 @@ async function admin(){
   try {
     const r = await fetch('https://discord.com/api/users/@me', {headers:{Authorization:'Bearer ' + tk}});
     if (!r.ok) throw 0; const me = await r.json();
-    if (!allowed()[me.id]){ delete sessionStorage.mtrTk; return loginScreen(`Accès refusé pour ${me.username} (${me.id}). Demandez à un administrateur de vous ajouter.`); }
+    if (!allowed()[me.id]){ delete sessionStorage.mtrTk; return loginScreen(`Accès refusé pour ${esc(me.username)} (${esc(me.id)}). Demandez à un administrateur de vous ajouter.`); }
     panel(me);
   } catch(e){ delete sessionStorage.mtrTk; loginScreen('Connexion expirée. Reconnectez-vous.'); }
 }
@@ -164,48 +178,78 @@ async function admin(){
 function panel(me){
   let cur = null, tab = 'ann', menuOpen = true, live = false, sel = new Set(), status = {}, stream, peer, calls = [];
   const date = () => new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
-  app.innerHTML = `<div class="top"><span>Bonjour, ${me.global_name || me.username}.</span><span><span class="clock" id="ck"></span> <button class="btn" id="out" style="margin-left:6px">Déconnexion</button></span></div>
+  app.innerHTML = `<div class="top"><span>Bonjour, ${esc(me.global_name || me.username)}.</span><span><span class="clock" id="ck"></span> <button class="btn" id="out" style="margin-left:6px">Déconnexion</button></span></div>
   <div class="bar open" id="mb"><span style="display:flex;gap:8px;align-items:center"><img src="${A.m}" referrerpolicy="no-referrer"> Métro</span><img class="arr" src="${A.wh}" referrerpolicy="no-referrer"></div>
-  <div class="cards" id="cards">${ORDER.map(id => {const L=LINES[id],f=L.st[0],t=L.st[L.st.length-1];return `<div class="card" data-l="${id}"><img class="bg" src="${L.img}" referrerpolicy="no-referrer"><div class="tx">${f}<br>${t}</div><img class="go" src="${A.wh}" referrerpolicy="no-referrer"></div>`}).join('')}</div>
+  <div class="cards" id="cards"></div>
   <div class="bar rer"><span style="display:flex;gap:8px;align-items:center"><img src="${A.rer}" referrerpolicy="no-referrer"> RER (bientôt)</span><img src="${A.wh}" referrerpolicy="no-referrer"></div>
   <div id="sec"></div>`;
   const tick = () => $('#ck').textContent = date() + ' · ' + new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}); tick(); setInterval(tick, 20000);
   $('#out').onclick = () => { stop(); delete sessionStorage.mtrTk; location.href = SITE; };
   $('#mb').onclick = () => { menuOpen = !menuOpen; $('#mb').classList.toggle('open', menuOpen); $('#cards').classList.toggle('hide', !menuOpen); };
-  document.querySelectorAll('.card').forEach(c => c.onclick = () => { cur = c.dataset.l; tab = 'ann'; document.querySelectorAll('.card').forEach(x => x.classList.toggle('on', x === c)); section(); $('#sec').scrollIntoView({behavior:'smooth'}); });
+  function cards(){
+    const ids = [...ORDER, ...Object.keys(LINES).filter(i => !ORDER.includes(i) && LINES[i].st.length)];
+    $('#cards').innerHTML = ids.map(id => { const L = LINES[id], f = L.st[0] || '', t = L.st[L.st.length-1] || '';
+      return `<div class="card ${cur === id ? 'on' : ''}" data-l="${id}">${L.img ? `<img class="bg" src="${L.img}" referrerpolicy="no-referrer">` : `<div class="bg" style="background:linear-gradient(160deg,${L.c},#000b)"></div><div class="bdg" style="background:${L.c}">${id}</div>`}<div class="tx">${esc(f)}<br>${esc(t)}</div><img class="go" src="${A.wh}" referrerpolicy="no-referrer"></div>`; }).join('');
+    document.querySelectorAll('.card').forEach(c => c.onclick = () => { cur = c.dataset.l; tab = 'ann'; cards(); section(); $('#sec').scrollIntoView({behavior:'smooth'}); });
+  }
+  cards();
 
   function section(){
     const L = LINES[cur];
-    $('#sec').innerHTML = `<div class="sec"><h1>Métro ${L.id}</h1>
+    $('#sec').innerHTML = `<div class="sec"><h1>${lbl(L.id)}</h1>
      <div class="sub"><h2><img src="${A.bk}" referrerpolicy="no-referrer"> Mes services</h2><span id="bt"></span></div>
-     <div class="wrap"><div class="tabs"><button class="tab" data-t="ann">Annonces</button><button class="tab" data-t="acc">Accès</button></div><div class="main" id="mn"></div></div></div>`;
+     <div class="wrap"><div class="tabs"><button class="tab" data-t="ann">Annonces</button><button class="tab" data-t="stn">Stations</button><button class="tab" data-t="acc">Accès</button></div><div class="main" id="mn"></div></div></div>`;
     document.querySelectorAll('.tab').forEach(b => { b.classList.toggle('on', b.dataset.t === tab); b.onclick = () => { tab = b.dataset.t; section(); }; });
-    tab === 'ann' ? annonces() : acces();
+    tab === 'ann' ? annonces() : tab === 'stn' ? stations() : acces();
   }
   function annonces(){
     const L = LINES[cur];
     $('#bt').innerHTML = `<button class="btn" id="all">Tout cocher</button> <button class="btn" id="none">Tout décocher</button> <button class="btn net" id="net">Tout le réseau</button>`;
-    $('#mn').innerHTML = `<div class="l"><h3>Annonces sonores</h3><div class="grid" id="gr">${L.st.map((n,i) => `<button class="chip ${sel.has(cur+'|'+i)?'on':''}" data-k="${cur}|${i}">${n}<img src="${A.chk}" referrerpolicy="no-referrer"></button>`).join('')}</div>
+    $('#mn').innerHTML = `<div class="l"><h3>Annonces sonores</h3><div class="grid" id="gr">${L.st.map((n,i) => `<button class="chip ${sel.has(cur+'|'+i)?'on':''}" data-k="${cur}|${i}">${esc(n)}<img src="${A.chk}" referrerpolicy="no-referrer"></button>`).join('')}</div>
       <button class="talk ${live?'live':''}" id="tk">${live ? '■ Couper la parole' : 'Prendre la parole'}</button></div><div class="r" id="rs"></div>`;
     document.querySelectorAll('.chip').forEach(c => c.onclick = () => { const k = c.dataset.k; sel.has(k) ? sel.delete(k) : sel.add(k); c.classList.toggle('on'); side(); });
     const setAll = (ls, on) => { ls.forEach(l => LINES[l].st.forEach((_, i) => on ? sel.add(l+'|'+i) : sel.delete(l+'|'+i))); annonces(); };
-    $('#all').onclick = () => setAll([cur], 1); $('#none').onclick = () => { if (live) return toast('Coupez la parole avant.'); setAll(ORDER, 0); };
-    $('#net').onclick = () => setAll(ORDER, 1);
+    $('#all').onclick = () => setAll([cur], 1); $('#none').onclick = () => { if (live) return toast('Coupez la parole avant.'); setAll(Object.keys(LINES), 0); };
+    $('#net').onclick = () => setAll(Object.keys(LINES), 1);
     $('#tk').onclick = talk; side();
   }
   function side(){
     const e = $('#rs'); if (!e) return;
     const items = [...sel].map(k => {const [l,i] = k.split('|'); return [l, LINES[l].st[+i]]});
     e.innerHTML = `<div class="hint">${items.length} station(s) sélectionnée(s). Collez l'URL dans Minecraft (clic = copier) :</div>` +
-      (items.map(([l,n]) => `<div class="row" data-u="${url(l,n)}"><b style="background:${LINES[l].c}">${l}</b><span>${n} — /${slug(n)}/${l}</span><i class="dot ${status[pid(l,n)]||''}"></i></div>`).join('') || '<div class="hint">Cochez au moins une station.</div>');
+      (items.map(([l,n]) => `<div class="row" data-u="${url(l,n)}"><b style="background:${LINES[l].c}">${l}</b><span>${esc(n)} — /${slug(n)}/${l}</span><i class="dot ${status[pid(l,n)]||''}"></i></div>`).join('') || '<div class="hint">Cochez au moins une station.</div>');
     e.querySelectorAll('.row').forEach(r => r.onclick = () => navigator.clipboard.writeText(r.dataset.u).then(() => toast('URL copiée')));
+  }
+  function stations(){
+    $('#bt').innerHTML = `<button class="btn" id="ex">Exporter stations.json</button>`;
+    const loc = lsGet(), rows = Object.entries(loc).flatMap(([l, a]) => a.map(n => `<div class="row"><b style="background:${LINES[l]?.c}">${l}</b><span>${esc(n)} — /${slug(n)}/${l}</span><button class="x" data-l="${l}" data-n="${esc(n)}">×</button></div>`)).join('');
+    $('#mn').innerHTML = `<div class="l acc"><h3>Créer une station</h3><input id="sn" placeholder="Nom de la station"><select id="sl">${ALL.map(i => `<option value="${i}" ${i === cur ? 'selected' : ''}>${lbl(i)}</option>`).join('')}</select>
+      <button class="btn" id="sa" style="margin-top:6px;width:fit-content">Créer la station</button>
+      <p class="hint">La station est créée dans ce navigateur. Pour que tout le monde la voie : « Exporter stations.json », puis collez le contenu dans stations.json du dépôt.</p></div>
+      <div class="r"><div class="hint">Stations ajoutées ici :</div>${rows || '<div class="hint">Aucune.</div>'}</div>`;
+    $('#sa').onclick = () => {
+      const n = $('#sn').value.trim().replace(/\s+/g, ' '), l = $('#sl').value;
+      if (n.length < 2 || !slug(n)) return toast('Nom de station invalide');
+      if (LINES[l].st.includes(n)) return toast('Cette station existe déjà sur cette ligne');
+      const o = lsGet(); (o[l] = o[l] || []).push(n); localStorage.mtrSt = JSON.stringify(o); LINES[l].st.push(n);
+      cards(); stations(); toast('Créée : /' + slug(n) + '/' + l);
+    };
+    document.querySelectorAll('[data-n]').forEach(b => b.onclick = () => {
+      if (live) return toast('Coupez la parole avant.');
+      const l = b.dataset.l, n = b.dataset.n, o = lsGet(); o[l] = (o[l] || []).filter(x => x !== n); if (!o[l].length) delete o[l];
+      localStorage.mtrSt = JSON.stringify(o);
+      if (!REPO.has(l + '|' + n)) LINES[l].st = LINES[l].st.filter(x => x !== n);
+      sel.clear(); cards(); stations();
+    });
+    $('#ex').onclick = () => { const o = {}; Object.values(LINES).forEach(L => { const a = L.st.filter(n => !BASEST[L.id].includes(n)); if (a.length) o[L.id] = a; });
+      navigator.clipboard.writeText(JSON.stringify(o, null, 1)).then(() => toast('JSON copié : collez-le dans stations.json')); };
   }
   function acces(){
     $('#bt').innerHTML = '';
     const ids = allowed();
     $('#mn').innerHTML = `<div class="l acc"><h3>Ajouter un accès</h3><input id="ni" placeholder="ID Discord"><input id="nn" placeholder="Nom (facultatif)"><button class="btn" id="ad" style="margin-top:6px;width:fit-content">Autoriser</button>
       <p class="hint">Ces ajouts sont enregistrés dans ce navigateur. Pour les partager, ajoutez l'ID dans OWNERS du code.</p></div>
-      <div class="r">${Object.entries(ids).map(([id,[nm,ro]]) => `<div class="row"><span>${nm} — ${ro||'Autorisé'}<br>${id}</span>${OWNERS[id] ? '' : `<button class="x" data-d="${id}">×</button>`}</div>`).join('')}</div>`;
+      <div class="r">${Object.entries(ids).map(([id,[nm,ro]]) => `<div class="row"><span>${esc(nm)} — ${esc(ro||'Autorisé')}<br>${esc(id)}</span>${OWNERS[id] ? '' : `<button class="x" data-d="${esc(id)}">×</button>`}</div>`).join('')}</div>`;
     $('#ad').onclick = () => { const id = $('#ni').value.trim(); if (!/^\d{15,22}$/.test(id)) return toast('ID Discord invalide'); const x = extra(); x[id] = [$('#nn').value.trim() || 'Invité', 'Autorisé']; localStorage.mtrIds = JSON.stringify(x); acces(); toast('Accès ajouté'); };
     document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const x = extra(); delete x[b.dataset.d]; localStorage.mtrIds = JSON.stringify(x); acces(); });
   }
