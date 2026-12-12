@@ -156,6 +156,53 @@ input:focus,select:focus{outline:0;border-color:var(--teal)!important;box-shadow
 .opt input:focus-visible~.bx{box-shadow:var(--ring)}
 .acts{display:flex;gap:8px;justify-content:flex-end}
 .btn.gh{background:#8d979d}
+
+/* ===== Animations longues, onglets et finitions ===== */
+:root{--ease:cubic-bezier(.22,1,.36,1)}
+@keyframes enter{from{opacity:0;transform:translateY(28px)}}
+@keyframes drop{from{opacity:0;transform:translateY(-100%)}}
+@keyframes bgmove{to{background-position:100% 100%}}
+@keyframes breathe{50%{box-shadow:0 0 0 5px #4bff6a22,0 0 12px #4bff6a}}
+@keyframes grow{from{transform:scaleY(0)}}
+body{background-size:170% 170%;animation:bgmove 26s ease-in-out infinite alternate}
+.top{animation:drop .9s var(--ease)}
+.srch{animation:enter .9s var(--ease) .15s backwards}
+.bar{animation:enter .9s var(--ease) .25s backwards;transition:filter .4s,transform .5s var(--ease)}
+.bar.rer{animation-delay:.45s}
+.bar img{transition:transform .6s var(--ease)}
+.cards{gap:12px;transition:max-height .75s var(--ease),opacity .5s ease,padding .75s var(--ease)}
+.card{transition:transform .55s var(--ease),box-shadow .55s var(--ease)}
+.cards.first .card{animation:rise .9s var(--ease) backwards;animation-delay:calc(.35s + var(--i,0)*90ms)}
+.sec{animation:enter .9s var(--ease)}.sec.still{animation:none}
+.main{animation:enter .7s var(--ease) .05s backwards}
+.l.acc{animation:enter .7s var(--ease)}
+.r,.l{animation:fade .6s ease}
+.chip{animation:pop .6s var(--ease) backwards;animation-delay:calc(var(--d,0)*30ms);transition:background .4s,border-color .4s,transform .45s var(--ease),box-shadow .45s var(--ease)}
+.row{transition:transform .45s var(--ease),filter .3s;margin-bottom:6px}
+.row.new{animation:slide .6s var(--ease)}
+.ar{animation:slide .5s var(--ease) backwards}
+.dot.ok{animation:breathe 2.6s ease-in-out infinite}
+.btn,.annb,.talk{position:relative;overflow:hidden;transition:filter .3s,transform .35s var(--ease),opacity .4s,background .4s,box-shadow .4s}
+.btn::after,.annb::after,.talk::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,#fff3 50%,transparent 70%);transform:translateX(-130%);transition:transform .9s var(--ease);pointer-events:none}
+.btn:hover::after,.annb:hover:not(:disabled)::after,.talk:hover:not(:disabled)::after{transform:translateX(130%)}
+/* onglets plus propres */
+.tabs{width:118px;gap:8px}
+.tab{position:relative;overflow:hidden;background:#b3b9bd;color:#fff;padding:14px 10px;font-size:14px;text-align:center;border-radius:14px;transform:none;transition:background .5s var(--ease),box-shadow .5s var(--ease),filter .3s}
+.tab:hover{transform:none;background:#9aa2a7}
+.tab.on{transform:none;background:#2a2f33;box-shadow:0 6px 16px #0004}
+.tab::before{content:'';position:absolute;left:0;top:24%;bottom:24%;width:4px;border-radius:0 4px 4px 0;background:var(--teal);transform:scaleY(0);transition:transform .5s var(--ease)}
+.tab.on::before{transform:scaleY(1);animation:grow .7s var(--ease) backwards}
+@media(max-width:640px){.tabs{flex-direction:row;width:100%}.tab{flex:1;padding:12px 6px}}
+/* espacements */
+.wrap{gap:14px;padding:0 14px 22px}.sub{padding:14px 18px}
+.l,.r{padding:14px}.grid{gap:8px}.hint{margin:10px 0 6px}
+/* popup, recherche, messages */
+.toast{transition:opacity .5s var(--ease),transform .6s var(--ease)}
+.qr{transition:opacity .35s ease,transform .5s var(--ease),visibility .35s}
+.ov{animation:fade .35s ease}.ov.out{transition:opacity .3s ease}
+.dlg{animation:dlg .6s var(--ease)}
+.opt{transition:background .4s,transform .45s var(--ease)}
+.center .box{animation:enter 1s var(--ease)}
 </style>
 <script>
 /* Blocage du clic droit et des raccourcis d'inspection */
@@ -334,7 +381,7 @@ function panel(me){
       <div class="acts"><button class="btn gh" id="dc">Annuler</button><button class="btn" id="dv">Valider</button></div></div>`;
     document.body.appendChild(ov);
     const onKey = e => { if (e.key === 'Escape') close(); };
-    const close = () => { document.removeEventListener('keydown', onKey); ov.classList.add('out'); setTimeout(() => ov.remove(), 220); };
+    const close = () => { document.removeEventListener('keydown', onKey); ov.classList.add('out'); setTimeout(() => ov.remove(), 320); };
     document.addEventListener('keydown', onKey);
     ov.onclick = e => { if (e.target === ov) close(); };
     $('#dc', ov).onclick = close;
@@ -362,11 +409,11 @@ function panel(me){
       return `<div class="card ${cur === id ? 'on' : ''}" data-l="${id}" style="--i:${ix}">${L.img ? `<img class="bg" src="${L.img}" style="object-position:${POS[id] || '50% 50%'}" referrerpolicy="no-referrer">` : `<div class="bg" style="background:linear-gradient(160deg,${L.c},#000b)"></div><div class="bdg" style="background:${L.c}">${id}</div>`}<div class="tx">${esc(f)}<br>${esc(t)}</div><img class="go" src="${A.wh}" referrerpolicy="no-referrer"></div>`; }).join('');
     document.querySelectorAll('.card').forEach(c => c.onclick = () => { cur = c.dataset.l; tab = 'ann'; cards(); section(); $('#sec').scrollIntoView({behavior:'smooth'}); });
   }
-  $('#cards').classList.add('first'); cards(); setTimeout(() => $('#cards').classList.remove('first'), 1800);
+  $('#cards').classList.add('first'); cards(); setTimeout(() => $('#cards').classList.remove('first'), 3500);
 
   function section(){
-    const L = LINES[cur];
-    $('#sec').innerHTML = `<div class="sec"><h1>${lbl(L.id)}</h1>
+    const L = LINES[cur], still = section.cur === cur; section.cur = cur;
+    $('#sec').innerHTML = `<div class="sec${still ? ' still' : ''}"><h1>${lbl(L.id)}</h1>
      <div class="sub"><h2><img src="${A.bk}" referrerpolicy="no-referrer"> Mes services</h2><span id="bt"></span></div>
      <div class="wrap"><div class="tabs"><button class="tab" data-t="ann">Annonces</button><button class="tab" data-t="stn">Stations</button><button class="tab" data-t="acc">Accès</button></div><div class="main" id="mn"></div></div></div>`;
     document.querySelectorAll('.tab').forEach(b => { b.classList.toggle('on', b.dataset.t === tab); b.onclick = () => { tab = b.dataset.t; section(); }; });
