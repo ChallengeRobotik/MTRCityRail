@@ -108,9 +108,6 @@ input,select{border-radius:12px!important;padding:9px!important}
 /* ===== Design unifié, animations, recherche, popup ===== */
 :root{--r:14px;--ring:0 0 0 3px #0a8a8644}
 html{scroll-behavior:smooth}
-body{-webkit-user-select:none;user-select:none}
-input,select,textarea{-webkit-user-select:text;user-select:text}
-img{-webkit-user-drag:none}
 input,select{font:inherit;background:#f4f6f7;border:1.5px solid #0002!important;border-radius:var(--r)!important;padding:10px 14px!important;transition:border-color .2s,box-shadow .2s,background .2s}
 input:focus,select:focus{outline:0;border-color:var(--teal)!important;box-shadow:var(--ring);background:#fff}
 .btn,.annb,.talk{border-radius:var(--r)}
@@ -161,25 +158,14 @@ input:focus,select:focus{outline:0;border-color:var(--teal)!important;box-shadow
 .btn.gh{background:#8d979d}
 </style>
 <script>
-/* Protection anti-inspection (dissuasive) : clic droit, raccourcis, détection des outils */
+/* Blocage du clic droit et des raccourcis d'inspection */
 (()=>{try{
   const h=location.hostname; if(h==='localhost'||h==='127.0.0.1'||location.protocol==='file:') return;
   const stop=e=>{e.preventDefault();e.stopPropagation();return false};
   addEventListener('contextmenu',stop,true);
   addEventListener('keydown',e=>{const c=e.ctrlKey||e.metaKey,k=e.code;
     if(k==='F12'||(c&&e.shiftKey&&['KeyI','KeyJ','KeyC','KeyK','KeyE'].includes(k))||(c&&['KeyU','KeyS'].includes(k))||(e.metaKey&&e.altKey&&['KeyI','KeyU','KeyJ','KeyC'].includes(k))) stop(e)},true);
-  addEventListener('dragstart',e=>{if(e.target.tagName==='IMG')e.preventDefault()});
-  const veil=document.createElement('div');
-  veil.style.cssText='position:fixed;inset:0;z-index:99999;background:#111;color:#fff;display:none;place-items:center;text-align:center;font:700 18px sans-serif;padding:24px';
-  veil.textContent='Outils de développement détectés. Fermez-les pour continuer.';
-  const mount=()=>document.body.appendChild(veil);
-  document.body?mount():document.addEventListener('DOMContentLoaded',mount);
-  setInterval(()=>{
-    let open=outerWidth-innerWidth>200||outerHeight-innerHeight>200;
-    const t=performance.now(); debugger; if(performance.now()-t>100) open=true;
-    veil.style.display=open?'grid':'none';
-  },1500);
-}catch(e){}})();
+  }catch(e){}})();
 </script>
 </head>
 <body>
