@@ -106,6 +106,10 @@ const ALL=['1','2','3','3bis','4','5','6','7','7bis','8','9','10','11','12','13'
 const lbl=id=>/^[A-E]$/.test(id)?'RER '+id:'Métro '+id;
 const BASEST={};Object.values(LINES).forEach(L=>BASEST[L.id]=L.st.slice());
 const REPO=new Set();
+/* Serveur de signalisation PeerJS. Par défaut : serveur public gratuit. Si « network » persiste, hébergez le vôtre et mettez ici : {host:'votre-serveur.onrender.com',port:443,secure:true,path:'/'} */
+const PEER_OPTS = {debug:1};
+/* Stations ajoutées pour tout le monde : collez ici le JSON copié par « Exporter les stations », ex. {"4":["Nouvelle Station"]} */
+const EXTRA_STATIONS = {};
 const lsGet=()=>{try{return JSON.parse(localStorage.mtrSt||'{}')}catch(e){return{}}};
 function merge(o,repo){Object.entries(o||{}).forEach(([l,a])=>{if(LINES[l]&&Array.isArray(a))a.forEach(n=>{if(typeof n==='string'&&n.trim()&&!LINES[l].st.includes(n)){LINES[l].st.push(n);if(repo)REPO.add(l+'|'+n)}})})}
 const slug = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/['’]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'');
@@ -119,10 +123,8 @@ const esc = x => String(x).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'
 /* ================= ROUTAGE ================= */
 document.head.insertAdjacentHTML('beforeend',`<style>@font-face{font-family:Parisine;font-weight:400;src:url(${BASE}fonts/Parisine-Regular.woff2) format("woff2"),url(${BASE}fonts/Parisine-Regular.ttf) format("truetype")}@font-face{font-family:Parisine;font-weight:700;src:url(${BASE}fonts/Parisine-Bold.woff2) format("woff2"),url(${BASE}fonts/Parisine-Bold.ttf) format("truetype")}</style>`);
 const parts = location.pathname.slice(BASE.length).split('/').filter(Boolean);
-fetch(BASE + 'stations.json').then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => {
-  merge(j, 1); merge(lsGet(), 0);
-  parts.length >= 2 ? listener(decodeURIComponent(parts[0]), decodeURIComponent(parts[1])) : admin();
-});
+merge(EXTRA_STATIONS, 1); merge(lsGet(), 0);
+parts.length >= 2 ? listener(decodeURIComponent(parts[0]), decodeURIComponent(parts[1])) : admin();
 
 /* ================= PAGE AUDITEUR (/Station/Ligne) ================= */
 function listener(sl, ln){
@@ -137,8 +139,8 @@ function listener(sl, ln){
   const au = $('#au'), st = $('#st'), w = $('#w');
   let ctx; $('#on').onclick = e => { ctx = new (window.AudioContext||webkitAudioContext)(); ctx.resume(); au.play().catch(()=>{}); e.target.remove(); st.textContent = 'En attente d\'une annonce…'; };
   const ding = () => { if(!ctx) return; [659,523].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.35;o.frequency.value=f;o.connect(g);g.connect(ctx.destination);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.3,t+.03);g.gain.exponentialRampToValueAtTime(.0001,t+.6);o.start(t);o.stop(t+.7)}) };
-  const peer = new Peer(pid(L.id, name));
-  peer.on('error', e => st.textContent = e.type === 'unavailable-id' ? 'Cette station est déjà ouverte dans un autre onglet.' : 'Connexion impossible (' + e.type + ')');
+  const peer = new Peer(pid(L.id, name), PEER_OPTS);
+  peer.on('error', e => st.textContent = e.type === 'unavailable-id' ? 'Cette station est déjà ouverte dans un autre onglet.' : (e.type === 'network' || e.type === 'server-error' ? 'Serveur de signalisation injoignable (VPN, bloqueur de pub ou réseau ?). Rechargez la page.' : 'Connexion impossible (' + e.type + ')'));
   peer.on('call', c => {
     c.answer(); ding();
     c.on('stream', s => { setTimeout(()=>{au.srcObject = s; au.play().catch(()=>{})}, 900); st.textContent = 'Annonce en cours…'; w.classList.add('on'); });
@@ -158,7 +160,10 @@ const allowed = () => Object.assign({}, extra(), OWNERS);   // les ids de base n
 function loginScreen(msg){
   app.innerHTML = `<div class="center" style="background-image:linear-gradient(#000b,#000b),url(${LINES['3bis'].img})"><div class="box">
    <img src="${A.m}" height="44" referrerpolicy="no-referrer"><h1>MTR CityRail</h1><p>${msg || 'Espace réservé au personnel. Connectez-vous avec Discord.'}</p>
-   <button class="discord" id="lg">Se connecter avec Discord</button></div></div>`;
+   <button class="discord" id="lg">Se connecter avec Discord</button>
+   <p style="font-size:12px;margin-top:16px">URI de redirection à déclarer dans Discord (OAuth2 → Redirects) :</p>
+   <code id="ru" style="display:block;background:#000;padding:6px;border-radius:4px;font-size:12px;word-break:break-all;cursor:pointer">${SITE}</code></div></div>`;
+  $('#ru').onclick = () => navigator.clipboard.writeText(SITE).then(() => toast('URI copiée'));
   $('#lg').onclick = () => {
     const s = crypto.getRandomValues(new Uint32Array(4)).join(''); sessionStorage.mtrState = s;
     location.href = 'https://discord.com/api/oauth2/authorize?' + new URLSearchParams({client_id:CID,redirect_uri:SITE,response_type:'token',scope:'identify',state:s,prompt:'none'});
@@ -221,11 +226,11 @@ function panel(me){
     e.querySelectorAll('.row').forEach(r => r.onclick = () => navigator.clipboard.writeText(r.dataset.u).then(() => toast('URL copiée')));
   }
   function stations(){
-    $('#bt').innerHTML = `<button class="btn" id="ex">Exporter stations.json</button>`;
+    $('#bt').innerHTML = `<button class="btn" id="ex">Exporter les stations</button>`;
     const loc = lsGet(), rows = Object.entries(loc).flatMap(([l, a]) => a.map(n => `<div class="row"><b style="background:${LINES[l]?.c}">${l}</b><span>${esc(n)} — /${slug(n)}/${l}</span><button class="x" data-l="${l}" data-n="${esc(n)}">×</button></div>`)).join('');
     $('#mn').innerHTML = `<div class="l acc"><h3>Créer une station</h3><input id="sn" placeholder="Nom de la station"><select id="sl">${ALL.map(i => `<option value="${i}" ${i === cur ? 'selected' : ''}>${lbl(i)}</option>`).join('')}</select>
       <button class="btn" id="sa" style="margin-top:6px;width:fit-content">Créer la station</button>
-      <p class="hint">La station est créée dans ce navigateur. Pour que tout le monde la voie : « Exporter stations.json », puis collez le contenu dans stations.json du dépôt.</p></div>
+      <p class="hint">La station est créée dans ce navigateur. Pour que tout le monde la voie : « Exporter les stations », puis collez le contenu dans EXTRA_STATIONS en haut du script d'index.html.</p></div>
       <div class="r"><div class="hint">Stations ajoutées ici :</div>${rows || '<div class="hint">Aucune.</div>'}</div>`;
     $('#sa').onclick = () => {
       const n = $('#sn').value.trim().replace(/\s+/g, ' '), l = $('#sl').value;
@@ -242,7 +247,7 @@ function panel(me){
       sel.clear(); cards(); stations();
     });
     $('#ex').onclick = () => { const o = {}; Object.values(LINES).forEach(L => { const a = L.st.filter(n => !BASEST[L.id].includes(n)); if (a.length) o[L.id] = a; });
-      navigator.clipboard.writeText(JSON.stringify(o, null, 1)).then(() => toast('JSON copié : collez-le dans stations.json')); };
+      navigator.clipboard.writeText(JSON.stringify(o, null, 1)).then(() => toast('JSON copié : collez-le dans EXTRA_STATIONS')); };
   }
   function acces(){
     $('#bt').innerHTML = '';
@@ -259,9 +264,9 @@ function panel(me){
     if (!targets.length) return toast('Sélectionnez au moins une station.');
     try { stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}); } catch(e){ return toast('Micro refusé ou indisponible.'); }
     live = true; status = {}; annonces();
-    peer = new Peer();
+    peer = new Peer(undefined, PEER_OPTS);
     peer.on('open', () => targets.forEach(t => { const c = peer.call(t, stream); calls.push(c); status[t] = 'ok'; }) );
-    peer.on('error', e => { if (e.type === 'peer-unavailable'){ const t = e.message.split(' ').pop(); status[t] = 'off'; side(); } else toast('Erreur : ' + e.type); });
+    peer.on('error', e => { if (e.type === 'peer-unavailable'){ const t = e.message.split(' ').pop(); status[t] = 'off'; side(); } else toast(e.type === 'network' || e.type === 'server-error' ? 'Serveur vocal injoignable (VPN / bloqueur ?)' : 'Erreur : ' + e.type); });
     setTimeout(side, 1500);
   }
   function stop(){
