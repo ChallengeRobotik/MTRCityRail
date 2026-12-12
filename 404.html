@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MTR CityRail</title>
+<style>
+:root{--navy:#002a54;--teal:#0a8a86;--bg:#d9d9d9;--panel:#c8c8c8;--ink:#161616}
+*{box-sizing:border-box;margin:0}
+body{font-family:"Trebuchet MS","Segoe UI",sans-serif;background:var(--bg);color:var(--ink);min-height:100vh}
+button{font:inherit;cursor:pointer;border:0}
+.top{background:#222;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:7px 12px;font-weight:700;font-size:14px}
+.clock{background:#111;color:#ffa21a;border:2px solid #444;border-radius:4px;padding:2px 10px;font-family:Consolas,monospace;font-size:13px}
+.bar{display:flex;align-items:center;justify-content:space-between;background:#6b6b6b;color:#fff;margin:8px;padding:6px 12px;border-radius:6px;font-weight:700}
+.bar img{height:26px;transition:transform .3s}
+.bar.open img.arr{transform:rotate(90deg)}
+.cards{display:flex;gap:8px;padding:0 8px;overflow-x:auto;max-height:230px;transition:max-height .45s ease,opacity .35s;scrollbar-width:thin}
+.cards.hide{max-height:0;opacity:0;overflow:hidden}
+.card{position:relative;flex:0 0 155px;height:215px;border-radius:12px;overflow:hidden;cursor:pointer;transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s;color:#fff}
+.card:hover{transform:translateY(-5px);box-shadow:0 10px 22px #0006}
+.card.on{outline:3px solid var(--navy);outline-offset:2px}
+.card img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .6s}
+.card:hover img.bg{transform:scale(1.07)}
+.card .tx{position:absolute;left:8px;bottom:8px;font-size:10px;font-weight:700;line-height:1.25;text-shadow:0 1px 3px #000}
+.card .go{position:absolute;right:8px;bottom:8px;height:18px;transition:transform .3s}
+.card:hover .go{transform:translateX(4px)}
+.rer{opacity:.75;margin-top:8px}
+.sec{margin-top:14px;animation:in .45s ease}
+@keyframes in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.sec>h1{background:linear-gradient(90deg,#a9d3df,#5d7683);padding:7px 10px;font-size:17px;border-top:14px solid #1a1a1a}
+.sub{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;flex-wrap:wrap;gap:8px}
+.sub h2{font-size:17px;display:flex;align-items:center;gap:6px}.sub h2 img{height:14px}
+.btn{background:var(--navy);color:#fff;font-weight:700;font-size:13px;padding:6px 10px;border-radius:3px;transition:filter .2s,transform .15s}
+.btn:hover{filter:brightness(1.3)}.btn:active{transform:scale(.96)}
+.wrap{display:flex;gap:10px;padding:0 10px 18px;flex-wrap:wrap}
+.tabs{display:flex;flex-direction:column;gap:6px;width:95px}
+.tab{background:#aaa;color:#eee;padding:11px 6px;font-weight:700;border-radius:3px;transition:background .25s,color .25s}
+.tab.on{background:#333;color:#fff}
+.main{flex:1;min-width:290px;display:flex;background:var(--panel);border-radius:4px;box-shadow:0 2px 8px #0004;min-height:430px;flex-wrap:wrap}
+.l{flex:1.3;min-width:270px;padding:10px;display:flex;flex-direction:column}
+.r{flex:1;min-width:250px;border-left:3px solid #8a8a8a;padding:10px;background:#c2c2c2;overflow:auto;max-height:560px}
+.l h3{font-size:16px;margin-bottom:8px}
+.grid{display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start;flex:1;overflow:auto;max-height:420px;padding:3px}
+.chip{position:relative;background:#a6c8d4;color:#111;font-weight:700;font-size:12.5px;padding:5px 12px;border:2px solid transparent;border-radius:2px;transition:background .2s,border-color .2s,transform .2s}
+.chip:hover{background:#b9dbe6;transform:translateY(-1px)}
+.chip.on{background:#dff0f5;border-color:#111}
+.chip img{position:absolute;right:-4px;bottom:-5px;width:12px;height:12px;transform:scale(0);transition:transform .25s cubic-bezier(.3,1.8,.5,1)}
+.chip.on img{transform:scale(1)}
+.talk{margin-top:10px;background:var(--navy);color:#fff;font-weight:700;padding:9px;text-align:left;border-radius:2px;transition:background .3s}
+.talk.live{background:#c0121f;animation:pulse 1.3s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #c0121f88}100%{box-shadow:0 0 0 14px #c0121f00}}
+.net{background:var(--teal)}
+.hint{font-size:11px;font-style:italic;color:#444;margin:6px 0}
+.row{display:flex;align-items:center;gap:6px;background:var(--teal);color:#fff;font-size:11px;padding:3px 6px;margin-bottom:3px;cursor:pointer;transition:filter .2s}
+.row:hover{filter:brightness(1.2)}
+.row b{background:#fff;color:#000;border-radius:50%;min-width:18px;height:18px;display:grid;place-items:center;font-size:9px}
+.row span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:#999}.dot.ok{background:#4bff6a}.dot.off{background:#ff5252}
+.acc input{padding:6px;margin:3px 3px 3px 0;border:1px solid #888;border-radius:3px;width:100%;max-width:300px}
+.acc .row{cursor:default}
+.x{background:#c0121f;color:#fff;border-radius:3px;padding:1px 6px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translate(-50%,40px);background:#111;color:#fff;padding:9px 16px;border-radius:6px;opacity:0;transition:.35s;z-index:9}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.center{min-height:100vh;display:grid;place-items:center;text-align:center;padding:20px;background:#111 center/cover;color:#fff}
+.center .box{background:#000a;backdrop-filter:blur(8px);padding:28px 34px;border-radius:14px;max-width:420px;animation:in .6s}
+.center h1{font-size:26px;margin:6px 0}.center p{opacity:.85;margin:8px 0}
+.discord{background:#5865f2;color:#fff;padding:11px 20px;border-radius:6px;font-weight:700;margin-top:10px}
+.big{font-size:30px;font-weight:700}
+.wave{display:flex;gap:4px;justify-content:center;height:34px;align-items:center;margin:12px 0}
+.wave i{width:5px;height:6px;background:#fff;border-radius:3px}
+.wave.on i{animation:w .8s ease-in-out infinite}.wave.on i:nth-child(2n){animation-delay:.2s}.wave.on i:nth-child(3n){animation-delay:.4s}
+@keyframes w{50%{height:32px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast" id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+/* ================= CONFIG ================= */
+const CID = 'VOTRE_CLIENT_ID_DISCORD';           // ← à remplacer (Discord Developer Portal)
+const BASE = location.pathname.includes('/MTRCityRail/') ? '/MTRCityRail/' : '/';
+const SITE = location.origin + BASE;
+const N = 'https://image.noelshack.com/fichiers/2026/50/6/';
+const A = {chk:N+'1797094833-coche-de-validation.png',wh:N+'1797094833-fl-che-ratp-blanche-vers-la-droite.png',bk:N+'1797094833-fl-che-ratp-noire-vers-la-droite.png',m:N+'1797094860-metro-logo.png',rer:N+'1797094860-rer-logo-white.png'};
+const OWNERS = {
+ '1211704106599710763':['KenzoLF14','Directeur'],
+ '987408658428227644':['Lorenzo','Manager ligne 7bis'],
+ '800002654532534292':['Milandris','Manager ligne 3bis'],
+ '1561756101526167685':['Panoramix_YT','Administrateur'],
+ '1152197606806650891':['Zeyy','Administrateur']};
+const S = s => s.split('|');
+const LINES = {
+ '1':{id:'1',c:'#ffce00',img:N+'1797094040-ligne-1-mp05.jpg',st:S("La Défense|Esplanade de la Défense|Pont de Neuilly|Les Sablons|Porte Maillot|Argentine|Charles de Gaulle - Étoile|George V|Franklin D. Roosevelt|Champs-Élysées - Clemenceau|Concorde|Tuileries|Palais Royal - Musée du Louvre|Louvre - Rivoli|Châtelet|Hôtel de Ville|Saint-Paul|Bastille|Gare de Lyon|Reuilly - Diderot|Nation|Porte de Vincennes|Saint-Mandé|Bérault|Château de Vincennes")},
+ '8':{id:'8',c:'#c5a3ca',img:N+'1797094040-ligne-8-mf77.jpg',st:S("Balard|Lourmel|Boucicaut|Félix Faure|Commerce|La Motte-Picquet - Grenelle|École Militaire|La Tour-Maubourg|Invalides|Concorde|Madeleine|Opéra|Richelieu - Drouot|Grands Boulevards|Bonne Nouvelle|Strasbourg - Saint-Denis|République|Filles du Calvaire|Saint-Sébastien - Froissart|Chemin Vert|Bastille|Ledru-Rollin|Faidherbe - Chaligny|Reuilly - Diderot|Montgallet|Daumesnil|Michel Bizot|Porte Dorée|Porte de Charenton|Liberté|Charenton - Écoles|École Vétérinaire de Maisons-Alfort|Maisons-Alfort - Stade|Maisons-Alfort - Les Juilliottes|Créteil - L'Échat|Créteil - Université|Créteil - Préfecture|Créteil - Pointe du Lac")},
+ '11':{id:'11',c:'#704b1c',img:N+'1797094040-ligne-11-mp14.jpg',st:S("Châtelet|Hôtel de Ville|Rambuteau|Arts et Métiers|République|Goncourt|Belleville|Pyrénées|Jourdain|Place des Fêtes|Télégraphe|Porte des Lilas|Mairie des Lilas|Serge Gainsbourg|Romainville - Carnot|Montreuil - Hôpital|La Dhuys|Coteaux Beauclair|Rosny - Bois-Perrier")},
+ '7bis':{id:'7bis',c:'#83c491',img:N+'1797094040-ligne-7bis-mf88.jpg',st:S("Louis Blanc|Jaurès|Bolivar|Buttes Chaumont|Botzaris|Danube|Place des Fêtes|Pré-Saint-Gervais")},
+ '3bis':{id:'3bis',c:'#a0d3e1',img:N+'1797094047-ligne-3bis-mf67.jpg',st:S("Gambetta|Pelleport|Saint-Fargeau|Porte des Lilas")}};
+const ORDER = ['1','8','11','7bis','3bis'];
+const slug = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/['’]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const pid = (l,n) => ('mtrcr-'+l+'-'+slug(n)).toLowerCase();
+const url = (l,n) => SITE + slug(n) + '/' + l;
+const $ = (s,e=document) => e.querySelector(s);
+const toast = t => {const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2600)};
+const app = $('#app');
+
+/* ================= ROUTAGE ================= */
+const parts = location.pathname.slice(BASE.length).split('/').filter(Boolean);
+if (parts.length >= 2) listener(decodeURIComponent(parts[0]), decodeURIComponent(parts[1]));
+else admin();
+
+/* ================= PAGE AUDITEUR (/Station/Ligne) ================= */
+function listener(sl, ln){
+  const L = LINES[ln.toLowerCase()], name = L && L.st.find(n => slug(n).toLowerCase() === sl.toLowerCase());
+  document.title = 'MTR CityRail – ' + (name || 'Station inconnue');
+  if (!name){ app.innerHTML = `<div class="center"><div class="box"><h1>Station introuvable</h1><p>« ${sl} » n'existe pas sur la ligne ${ln}.</p></div></div>`; return; }
+  app.innerHTML = `<div class="center" style="background-image:linear-gradient(#000a,#000a),url(${L.img})"><div class="box">
+    <div style="color:${L.c};font-weight:700">Ligne ${L.id}</div><div class="big">${name}</div>
+    <div class="wave" id="w">${'<i></i>'.repeat(9)}</div>
+    <p id="st">Touchez pour activer le son de la station.</p>
+    <button class="discord" id="on" style="background:#fff;color:#000">Activer le son</button><audio id="au" autoplay></audio></div></div>`;
+  const au = $('#au'), st = $('#st'), w = $('#w');
+  let ctx; $('#on').onclick = e => { ctx = new (window.AudioContext||webkitAudioContext)(); ctx.resume(); au.play().catch(()=>{}); e.target.remove(); st.textContent = 'En attente d\'une annonce…'; };
+  const ding = () => { if(!ctx) return; [659,523].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.35;o.frequency.value=f;o.connect(g);g.connect(ctx.destination);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.3,t+.03);g.gain.exponentialRampToValueAtTime(.0001,t+.6);o.start(t);o.stop(t+.7)}) };
+  const peer = new Peer(pid(L.id, name));
+  peer.on('error', e => st.textContent = e.type === 'unavailable-id' ? 'Cette station est déjà ouverte dans un autre onglet.' : 'Connexion impossible (' + e.type + ')');
+  peer.on('call', c => {
+    c.answer(); ding();
+    c.on('stream', s => { setTimeout(()=>{au.srcObject = s; au.play().catch(()=>{})}, 900); st.textContent = 'Annonce en cours…'; w.classList.add('on'); });
+    c.on('close', () => { au.srcObject = null; st.textContent = 'En attente d\'une annonce…'; w.classList.remove('on'); });
+  });
+}
+
+/* ================= AUTHENTIFICATION DISCORD ================= */
+function token(){
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('access_token') && h.get('state') === sessionStorage.mtrState){ sessionStorage.mtrTk = h.get('access_token'); }
+  if (location.hash) history.replaceState(null, '', location.pathname);
+  return sessionStorage.mtrTk;
+}
+const extra = () => { try { return JSON.parse(localStorage.mtrIds || '{}') } catch(e) { return {} } };
+const allowed = () => Object.assign({}, extra(), OWNERS);   // les ids de base ne sont jamais supprimables
+function loginScreen(msg){
+  app.innerHTML = `<div class="center" style="background-image:linear-gradient(#000b,#000b),url(${LINES['3bis'].img})"><div class="box">
+   <img src="${A.m}" height="44" referrerpolicy="no-referrer"><h1>MTR CityRail</h1><p>${msg || 'Espace réservé au personnel. Connectez-vous avec Discord.'}</p>
+   <button class="discord" id="lg">Se connecter avec Discord</button></div></div>`;
+  $('#lg').onclick = () => {
+    const s = crypto.getRandomValues(new Uint32Array(4)).join(''); sessionStorage.mtrState = s;
+    location.href = 'https://discord.com/api/oauth2/authorize?' + new URLSearchParams({client_id:CID,redirect_uri:SITE,response_type:'token',scope:'identify',state:s,prompt:'none'});
+  };
+}
+async function admin(){
+  const tk = token(); if (!tk) return loginScreen();
+  try {
+    const r = await fetch('https://discord.com/api/users/@me', {headers:{Authorization:'Bearer ' + tk}});
+    if (!r.ok) throw 0; const me = await r.json();
+    if (!allowed()[me.id]){ delete sessionStorage.mtrTk; return loginScreen(`Accès refusé pour ${me.username} (${me.id}). Demandez à un administrateur de vous ajouter.`); }
+    panel(me);
+  } catch(e){ delete sessionStorage.mtrTk; loginScreen('Connexion expirée. Reconnectez-vous.'); }
+}
+
+/* ================= PANNEAU D'ADMINISTRATION ================= */
+function panel(me){
+  let cur = null, tab = 'ann', menuOpen = true, live = false, sel = new Set(), status = {}, stream, peer, calls = [];
+  const date = () => new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+  app.innerHTML = `<div class="top"><span>Bonjour, ${me.global_name || me.username}.</span><span><span class="clock" id="ck"></span> <button class="btn" id="out" style="margin-left:6px">Déconnexion</button></span></div>
+  <div class="bar open" id="mb"><span style="display:flex;gap:8px;align-items:center"><img src="${A.m}" referrerpolicy="no-referrer"> Métro</span><img class="arr" src="${A.wh}" referrerpolicy="no-referrer"></div>
+  <div class="cards" id="cards">${ORDER.map(id => {const L=LINES[id],f=L.st[0],t=L.st[L.st.length-1];return `<div class="card" data-l="${id}"><img class="bg" src="${L.img}" referrerpolicy="no-referrer"><div class="tx">${f}<br>${t}</div><img class="go" src="${A.wh}" referrerpolicy="no-referrer"></div>`}).join('')}</div>
+  <div class="bar rer"><span style="display:flex;gap:8px;align-items:center"><img src="${A.rer}" referrerpolicy="no-referrer"> RER (bientôt)</span><img src="${A.wh}" referrerpolicy="no-referrer"></div>
+  <div id="sec"></div>`;
+  const tick = () => $('#ck').textContent = date() + ' · ' + new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}); tick(); setInterval(tick, 20000);
+  $('#out').onclick = () => { stop(); delete sessionStorage.mtrTk; location.href = SITE; };
+  $('#mb').onclick = () => { menuOpen = !menuOpen; $('#mb').classList.toggle('open', menuOpen); $('#cards').classList.toggle('hide', !menuOpen); };
+  document.querySelectorAll('.card').forEach(c => c.onclick = () => { cur = c.dataset.l; tab = 'ann'; document.querySelectorAll('.card').forEach(x => x.classList.toggle('on', x === c)); section(); $('#sec').scrollIntoView({behavior:'smooth'}); });
+
+  function section(){
+    const L = LINES[cur];
+    $('#sec').innerHTML = `<div class="sec"><h1>Métro ${L.id}</h1>
+     <div class="sub"><h2><img src="${A.bk}" referrerpolicy="no-referrer"> Mes services</h2><span id="bt"></span></div>
+     <div class="wrap"><div class="tabs"><button class="tab" data-t="ann">Annonces</button><button class="tab" data-t="acc">Accès</button></div><div class="main" id="mn"></div></div></div>`;
+    document.querySelectorAll('.tab').forEach(b => { b.classList.toggle('on', b.dataset.t === tab); b.onclick = () => { tab = b.dataset.t; section(); }; });
+    tab === 'ann' ? annonces() : acces();
+  }
+  function annonces(){
+    const L = LINES[cur];
+    $('#bt').innerHTML = `<button class="btn" id="all">Tout cocher</button> <button class="btn" id="none">Tout décocher</button> <button class="btn net" id="net">Tout le réseau</button>`;
+    $('#mn').innerHTML = `<div class="l"><h3>Annonces sonores</h3><div class="grid" id="gr">${L.st.map((n,i) => `<button class="chip ${sel.has(cur+'|'+i)?'on':''}" data-k="${cur}|${i}">${n}<img src="${A.chk}" referrerpolicy="no-referrer"></button>`).join('')}</div>
+      <button class="talk ${live?'live':''}" id="tk">${live ? '■ Couper la parole' : 'Prendre la parole'}</button></div><div class="r" id="rs"></div>`;
+    document.querySelectorAll('.chip').forEach(c => c.onclick = () => { const k = c.dataset.k; sel.has(k) ? sel.delete(k) : sel.add(k); c.classList.toggle('on'); side(); });
+    const setAll = (ls, on) => { ls.forEach(l => LINES[l].st.forEach((_, i) => on ? sel.add(l+'|'+i) : sel.delete(l+'|'+i))); annonces(); };
+    $('#all').onclick = () => setAll([cur], 1); $('#none').onclick = () => { if (live) return toast('Coupez la parole avant.'); setAll(ORDER, 0); };
+    $('#net').onclick = () => setAll(ORDER, 1);
+    $('#tk').onclick = talk; side();
+  }
+  function side(){
+    const e = $('#rs'); if (!e) return;
+    const items = [...sel].map(k => {const [l,i] = k.split('|'); return [l, LINES[l].st[+i]]});
+    e.innerHTML = `<div class="hint">${items.length} station(s) sélectionnée(s). Collez l'URL dans Minecraft (clic = copier) :</div>` +
+      (items.map(([l,n]) => `<div class="row" data-u="${url(l,n)}"><b style="background:${LINES[l].c}">${l}</b><span>${n} — /${slug(n)}/${l}</span><i class="dot ${status[pid(l,n)]||''}"></i></div>`).join('') || '<div class="hint">Cochez au moins une station.</div>');
+    e.querySelectorAll('.row').forEach(r => r.onclick = () => navigator.clipboard.writeText(r.dataset.u).then(() => toast('URL copiée')));
+  }
+  function acces(){
+    $('#bt').innerHTML = '';
+    const ids = allowed();
+    $('#mn').innerHTML = `<div class="l acc"><h3>Ajouter un accès</h3><input id="ni" placeholder="ID Discord"><input id="nn" placeholder="Nom (facultatif)"><button class="btn" id="ad" style="margin-top:6px;width:fit-content">Autoriser</button>
+      <p class="hint">Ces ajouts sont enregistrés dans ce navigateur. Pour les partager, ajoutez l'ID dans OWNERS du code.</p></div>
+      <div class="r">${Object.entries(ids).map(([id,[nm,ro]]) => `<div class="row"><span>${nm} — ${ro||'Autorisé'}<br>${id}</span>${OWNERS[id] ? '' : `<button class="x" data-d="${id}">×</button>`}</div>`).join('')}</div>`;
+    $('#ad').onclick = () => { const id = $('#ni').value.trim(); if (!/^\d{15,22}$/.test(id)) return toast('ID Discord invalide'); const x = extra(); x[id] = [$('#nn').value.trim() || 'Invité', 'Autorisé']; localStorage.mtrIds = JSON.stringify(x); acces(); toast('Accès ajouté'); };
+    document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const x = extra(); delete x[b.dataset.d]; localStorage.mtrIds = JSON.stringify(x); acces(); });
+  }
+  async function talk(){
+    if (live) return stop();
+    const targets = [...sel].map(k => {const [l,i] = k.split('|'); return pid(l, LINES[l].st[+i])});
+    if (!targets.length) return toast('Sélectionnez au moins une station.');
+    try { stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}); } catch(e){ return toast('Micro refusé ou indisponible.'); }
+    live = true; status = {}; annonces();
+    peer = new Peer();
+    peer.on('open', () => targets.forEach(t => { const c = peer.call(t, stream); calls.push(c); status[t] = 'ok'; }) );
+    peer.on('error', e => { if (e.type === 'peer-unavailable'){ const t = e.message.split(' ').pop(); status[t] = 'off'; side(); } else toast('Erreur : ' + e.type); });
+    setTimeout(side, 1500);
+  }
+  function stop(){
+    live = false; calls.forEach(c => c.close()); calls = []; if (stream) stream.getTracks().forEach(t => t.stop()); if (peer) peer.destroy(); peer = null; status = {};
+    if (cur && tab === 'ann') annonces();
+  }
+}
+</script>
+</body>
+</html>
