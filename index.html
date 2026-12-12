@@ -72,13 +72,38 @@ button{font:inherit;cursor:pointer;border:0}
 @keyframes w{50%{height:32px}}
 .card div.bg{position:absolute;inset:0}.bdg{position:absolute;top:10px;left:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#000;border:2px solid #fff}
 select{padding:6px;margin:3px 3px 3px 0;border:1px solid #888;border-radius:3px;width:100%;max-width:300px}
+body{background:linear-gradient(160deg,#e6e9ec,#cdd3d8) fixed}
+.top{border-radius:0 0 18px 18px;box-shadow:0 4px 16px #0003;position:sticky;top:0;z-index:5}
+.clock{border-radius:8px}
+.bar{border-radius:16px;background:linear-gradient(90deg,#5b656e,#7b858d);box-shadow:0 4px 12px #0002;cursor:pointer;transition:filter .3s,transform .3s}
+.bar:hover{filter:brightness(1.12);transform:translateY(-1px)}
+.card{border-radius:20px;box-shadow:0 5px 14px #0003}
+.card.on{outline-color:#0a8a86;box-shadow:0 8px 22px #0a8a8655}
+.sec{margin:16px 8px 0;border-radius:22px;overflow:hidden;background:#d3d7da;box-shadow:0 10px 30px #0003}
+.sec>h1{border-top:0;padding:12px 16px;font-size:19px}
+.main{border-radius:18px;overflow:hidden;box-shadow:0 6px 22px #0003;animation:in .4s ease}
+.r{border-left:1px solid #0002;background:#bdc2c6}
+.btn{border-radius:12px;box-shadow:0 2px 6px #0003}
+.tab{border-radius:14px;transition:background .3s,color .3s,transform .3s,box-shadow .3s}
+.tab:hover{transform:translateX(3px)}.tab.on{box-shadow:0 4px 12px #0004;transform:translateX(5px)}
+.chip{border-radius:999px;padding:6px 15px}
+.chip.on{box-shadow:0 3px 10px #0003;transform:translateY(-1px)}
+.chip img{right:-2px;bottom:-4px}
+.talk{border-radius:14px;padding:13px;text-align:center;font-size:15px;box-shadow:0 4px 12px #0003}
+.talk:hover{filter:brightness(1.25)}
+.row{border-radius:12px;padding:6px 10px;transition:transform .2s,filter .2s}.row:hover{transform:translateX(3px)}
+.row b{background:#fff}.row>img{flex:none;background:#fff;border-radius:50%;padding:1px}
+.dot{box-shadow:0 0 6px currentColor;transition:background .4s}
+.toast{border-radius:999px;padding:11px 22px}
+input,select{border-radius:12px!important;padding:9px!important}
+.center .box{border-radius:24px}
+.discord{border-radius:14px;transition:transform .2s,filter .2s}.discord:hover{filter:brightness(1.15);transform:translateY(-2px)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div class="toast" id="toast"></div>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 /* ================= CONFIG ================= */
 const CID = '1581360558266130553';   // Identifiant du client Discord (public)
@@ -113,8 +138,16 @@ const ALL=['1','2','3','3bis','4','5','6','7','7bis','8','9','10','11','12','13'
 const lbl=id=>/^[A-E]$/.test(id)?'RER '+id:'Métro '+id;
 const BASEST={};Object.values(LINES).forEach(L=>BASEST[L.id]=L.st.slice());
 const REPO=new Set();
-/* Serveur de signalisation PeerJS. Par défaut : serveur public gratuit. Si « network » persiste, hébergez le vôtre et mettez ici : {host:'votre-serveur.onrender.com',port:443,secure:true,path:'/'} */
-const PEER_OPTS = {debug:1};
+const ICE = {iceServers: [{urls: 'stun:stun.l.google.com:19302'}]};
+const gathered = pc => new Promise(r => { if (pc.iceGatheringState === 'complete') return r(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); setTimeout(r, 2500); });
+const WK = 'https://upload.wikimedia.org/wikipedia/commons/', TH = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/';
+const ICON = {
+ '1': TH + '3/30/Paris_transit_icons_-_M%C3%A9tro_1.svg/250px-Paris_transit_icons_-_M%C3%A9tro_1.svg.png',
+ '3bis': WK + '4/49/Paris_transit_icons_-_M%C3%A9tro_3bis.svg',
+ '7bis': WK + 'a/ad/Paris_transit_icons_-_M%C3%A9tro_7bis.svg',
+ '8': TH + 'e/e8/Paris_transit_icons_-_M%C3%A9tro_8.svg/250px-Paris_transit_icons_-_M%C3%A9tro_8.svg.png',
+ '11': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSzReCB4NYyZ4wPwGGJT-bUVm_25iNIP7A1qqyAOAjwsQ&s=10'};
+const bdg = (id, z = 22) => ICON[id] ? `<img src="${ICON[id]}" referrerpolicy="no-referrer" style="height:${z}px;width:${z}px">` : `<b style="background:${LINES[id].c}">${id}</b>`;
 /* Stations ajoutées pour tout le monde : collez ici le JSON copié par « Exporter les stations », ex. {"4":["Nouvelle Station"]} */
 const EXTRA_STATIONS = {};
 const lsGet=()=>{try{return JSON.parse(localStorage.mtrSt||'{}')}catch(e){return{}}};
@@ -142,7 +175,7 @@ function listener(sl, ln){
   document.title = 'MTR CityRail – ' + (name || 'Ligne inconnue');
   if (!name){ app.innerHTML = `<div class="center"><div class="box"><h1>Ligne introuvable</h1><p>La ligne « ${esc(ln)} » n'existe pas.</p></div></div>`; return; }
   app.innerHTML = `<div class="center" style="background-color:${L.c};background-image:linear-gradient(#000a,#000a)${L.img ? ',url(' + L.img + ')' : ''}"><div class="box">
-    <div style="color:${L.c};font-weight:700">${lbl(L.id)}</div><div class="big">${esc(name)}</div>
+    ${ICON[L.id] ? `<div style="display:flex;justify-content:center">${bdg(L.id, 56)}</div>` : `<div style="color:${L.c};font-weight:700">${lbl(L.id)}</div>`}<div class="big">${esc(name)}</div>
     <div class="wave" id="w">${'<i></i>'.repeat(9)}</div><p id="st" style="font-size:13px"></p><audio id="au" autoplay></audio></div></div>`;
   const au = $('#au'), st = $('#st'), w = $('#w'), pend = []; let busy = false;
   const ev = ['pointerdown', 'keydown', 'touchstart'];
@@ -151,11 +184,21 @@ function listener(sl, ln){
   ev.forEach(e => addEventListener(e, unlock));
   const seq = fs => { const f = fs.shift(); if (!f){ busy = false; w.classList.remove('on'); return; } busy = true; w.classList.add('on');
     const a = new Audio(AUDIO + encodeURIComponent(f)); a.onended = a.onerror = () => seq(fs); go(a); };
-  const peer = new Peer(pid(L.id, name), PEER_OPTS);
-  peer.on('error', e => st.textContent = e.type === 'unavailable-id' ? 'Station déjà ouverte dans un autre onglet.' : (e.type === 'network' || e.type === 'server-error') ? 'Serveur vocal injoignable.' : '');
-  peer.on('disconnected', () => peer.reconnect());
-  peer.on('connection', c => c.on('data', d => { if (!busy && d && d.t === 'play' && Array.isArray(d.f)) { const fs = d.f.filter(f => f === JINGLE || AUTO.includes(f)); if (fs.length) seq(fs); } }));
-  peer.on('call', c => { c.answer(); c.on('stream', s => { au.srcObject = s; go(au); w.classList.add('on'); }); c.on('close', () => { au.srcObject = null; w.classList.remove('on'); }); });
+  const id = pid(L.id, name); let pc, last = {};
+  const beat = () => fb('presence/' + id, {method: 'PUT', body: '' + Date.now()}).catch(() => {}); beat(); setInterval(beat, 20000);
+  const sse = (p, fn) => { let first = true; const es = new EventSource(DB + '/' + p + '.json'); es.addEventListener('put', e => { fn(JSON.parse(e.data).data, first); first = false; }); };
+  sse('cmd/' + id, (d, first) => {                       // annonces .mp3 envoyées par le panneau
+    if (first || !d || d.i === last.i || busy) return; last = d;
+    const fs = Object.values(d.f || {}).filter(f => f === JINGLE || AUTO.includes(f)); if (fs.length) seq(fs);
+  });
+  sse('rtc/' + id + '/o', async (o, first) => {          // prise de parole en direct (WebRTC)
+    if (pc){ pc.close(); pc = null; au.srcObject = null; w.classList.remove('on'); }
+    if (first || !o || !o.sdp) return;
+    const p = pc = new RTCPeerConnection(ICE);
+    p.ontrack = e => { au.srcObject = e.streams[0]; go(au); w.classList.add('on'); };
+    await p.setRemoteDescription({type: 'offer', sdp: o.sdp}); await p.setLocalDescription(await p.createAnswer()); await gathered(p);
+    fb('rtc/' + id + '/a', {method: 'PUT', body: JSON.stringify({i: o.i, sdp: p.localDescription.sdp})}).catch(() => {});
+  });
 }
 
 /* ================= AUTHENTIFICATION DISCORD ================= */
@@ -231,13 +274,13 @@ function panel(me){
     e.innerHTML = `<button class="btn" id="ta" style="display:flex;justify-content:space-between;width:100%;padding:9px;background:${auto ? 'var(--teal)' : '#555'}">${auto ? 'Désactiver' : 'Activer'} les annonces automatiques <span>⊘</span></button>
       <div class="hint">Annonces diffusées toutes les 5 minutes :</div>${AUTO.map(f => `<div class="row" style="cursor:default"><span>${esc(f.replace(/^Annonce (sonore )?|\.mp3$/g, ''))}</span></div>`).join('')}
       <hr style="margin:10px 0;border:0;border-top:1px solid #8a8a8a">` +
-      items.map(([l, n]) => `<div class="row" data-u="${url(l, n)}"><b style="background:${LINES[l].c}">${l}</b><span>${esc(n)} — /${slug(n)}/${l}</span><i class="dot ${status[pid(l, n)] || ''}"></i></div>`).join('');
+      items.map(([l, n]) => `<div class="row" data-u="${url(l, n)}" data-p="${pid(l, n)}">${bdg(l)}<span>${esc(n)} — /${slug(n)}/${l}</span><i class="dot ${status[pid(l, n)] || ''}"></i></div>`).join('');
     $('#ta').onclick = toggleAuto;
     e.querySelectorAll('.row[data-u]').forEach(r => r.onclick = () => navigator.clipboard.writeText(r.dataset.u).then(() => toast('URL copiée')));
   }
   function stations(){
     $('#bt').innerHTML = '';
-    const rows = Object.keys(SKEY).map(k => { const l = k.split('|')[0], n = k.slice(l.length + 1); return `<div class="row"><b style="background:${LINES[l].c}">${l}</b><span>${esc(n)} — /${slug(n)}/${l}</span><button class="x" data-k="${esc(k)}">×</button></div>`; }).join('');
+    const rows = Object.keys(SKEY).map(k => { const l = k.split('|')[0], n = k.slice(l.length + 1); return `<div class="row">${bdg(l)}<span>${esc(n)} — /${slug(n)}/${l}</span><button class="x" data-k="${esc(k)}">×</button></div>`; }).join('');
     $('#mn').innerHTML = `<div class="l acc"><h3>Créer une station</h3><input id="sn" placeholder="Nom de la station"><select id="sl">${ALL.map(i => `<option value="${i}" ${i === cur ? 'selected' : ''}>${lbl(i)}</option>`).join('')}</select>
       <button class="btn" id="sa" style="margin-top:6px;width:fit-content">Créer la station</button></div><div class="r">${rows}</div>`;
     $('#sa').onclick = async () => {
@@ -270,39 +313,33 @@ function panel(me){
   }
   const ja = new Audio(AUDIO + encodeURIComponent(JINGLE)); ja.preload = 'metadata'; ja.onloadedmetadata = () => jdur = ja.duration || 6;
   const targets = () => [...sel].map(k => { const [l, i] = k.split('|'); return pid(l, LINES[l].st[+i]); });
-  const wait = ms => new Promise(r => setTimeout(r, ms));
-  const getPeer = () => pr || (pr = new Promise((res, rej) => {
-    peer = new Peer(undefined, PEER_OPTS);
-    peer.on('open', () => res(peer));
-    peer.on('disconnected', () => peer.reconnect());
-    peer.on('error', e => {
-      if (e.type === 'peer-unavailable'){ status[e.message.split(' ').pop()] = 'off'; return side(); }
-      toast(e.type === 'network' || e.type === 'server-error' ? 'Serveur vocal injoignable (VPN / bloqueur ?)' : 'Erreur : ' + e.type);
-      if (!peer.open){ pr = null; rej(e); }
-    });
-  }));
-  const link = t => new Promise(async res => {
-    if (conns[t] && conns[t].open) return res(conns[t]);
-    const p = await getPeer().catch(() => null); if (!p) return res(null);
-    const c = p.connect(t, {reliable: true}), to = setTimeout(() => { status[t] = 'off'; side(); res(null); }, 4000);
-    c.on('open', () => { clearTimeout(to); conns[t] = c; status[t] = 'ok'; side(); res(c); });
-    c.on('close', () => { delete conns[t]; status[t] = 'off'; side(); });
-  });
-  const send = (ts, m) => Promise.all(ts.map(async t => { const c = await link(t); if (c) c.send(m); }));
-  async function autoRun(){ const ts = targets(); if (!ts.length || live) return; await send(ts, {t: 'play', f: [AUTO[Math.random() * AUTO.length | 0]]}); }
+  const wait = ms => new Promise(r => setTimeout(r, ms)), pcs = {};
+  const cmd = (ts, f) => { const m = {i: Date.now() + Math.random().toString(36).slice(2, 6), f}; return Promise.all(ts.map(t => fb('cmd/' + t, {method: 'PUT', body: JSON.stringify(m)}).catch(() => toast('Firebase injoignable ou règles manquantes.')))); };
+  const paint = () => document.querySelectorAll('.row[data-p]').forEach(r => r.querySelector('.dot').className = 'dot ' + (status[r.dataset.p] || ''));
+  const refresh = () => fb('presence').then(p => { Object.entries(p || {}).forEach(([k, v]) => status[k] = Date.now() - v < 50000 ? 'ok' : 'off'); paint(); }).catch(() => {});
+  refresh(); setInterval(refresh, 8000);
+  async function autoRun(){ const ts = targets(); if (!ts.length || live) return; await cmd(ts, [AUTO[Math.random() * AUTO.length | 0]]); }
   function toggleAuto(){ auto = !auto; clearInterval(at); if (auto){ at = setInterval(autoRun, 300000); if (!sel.size) toast('Cochez des stations pour diffuser.'); } side(); }
   async function talk(){
     if (live) return stop();
     const ts = targets(); if (!ts.length) return toast('Sélectionnez au moins une station.');
     try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); } catch(e){ return toast('Micro refusé ou indisponible.'); }
     live = true; annonces();
-    await send(ts, {t: 'play', f: [JINGLE]}); await wait(jdur * 1000 + 300);   // jingle IDFM puis micro
+    await cmd(ts, [JINGLE]); await wait(jdur * 1000 + 300);          // jingle IDFM puis micro
     if (!live) return;
-    const p = await getPeer().catch(() => null); if (!p) return stop();
-    calls = ts.map(t => p.call(t, stream));
+    const i = '' + Date.now();
+    ts.forEach(async t => {
+      const pc = pcs[t] = new RTCPeerConnection(ICE);
+      stream.getTracks().forEach(k => pc.addTrack(k, stream));
+      await pc.setLocalDescription(await pc.createOffer()); await gathered(pc);
+      await fb('rtc/' + t + '/o', {method: 'PUT', body: JSON.stringify({i, sdp: pc.localDescription.sdp})}).catch(() => {});
+      for (let n = 0; n < 40 && live && pcs[t] === pc; n++){ await wait(500); const a = await fb('rtc/' + t + '/a').catch(() => null);
+        if (a && a.i === i){ await pc.setRemoteDescription({type: 'answer', sdp: a.sdp}).catch(() => {}); break; } }
+    });
   }
   function stop(){
-    live = false; calls.forEach(c => c.close()); calls = []; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
+    live = false; Object.entries(pcs).forEach(([t, pc]) => { pc.close(); delete pcs[t]; fb('rtc/' + t, {method: 'DELETE'}).catch(() => {}); });
+    if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
     if (cur && tab === 'ann') annonces();
   }
 }
