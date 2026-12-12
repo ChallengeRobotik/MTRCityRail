@@ -203,6 +203,20 @@ body{background-size:170% 170%;animation:bgmove 26s ease-in-out infinite alterna
 .dlg{animation:dlg .6s var(--ease)}
 .opt{transition:background .4s,transform .45s var(--ease)}
 .center .box{animation:enter 1s var(--ease)}
+
+/* ===== Coche animée, menus repliables, recherche dans le panneau ===== */
+@property --a{syntax:'<angle>';inherits:false;initial-value:0deg}
+.chip::before{content:'';position:absolute;inset:-2px;border-radius:inherit;padding:2.5px;background:conic-gradient(from 0deg,#fff var(--a),transparent 0);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;pointer-events:none;transition:--a .8s var(--ease)}
+.chip.on::before{--a:360deg}
+.chip.on{background:var(--navy);color:#fff;border-color:transparent}
+.chip.on:hover{background:#0b3a70}
+.bar.rer{opacity:1}
+.cards .empty{flex:1;padding:14px 18px;border-radius:16px;background:#e3e6e8;color:#555;font-size:13px;font-style:italic}
+.r .srch{margin:12px 0 10px;animation:none;z-index:1}
+.r .srch input{font-size:14px;padding:11px 16px 11px 42px!important;box-shadow:0 2px 8px #0002}
+.r .srch svg{left:14px;top:12px;width:18px;height:18px}
+.r .qr{position:static;margin-top:6px;padding:0 6px;max-height:0;opacity:0;visibility:hidden;box-shadow:none;background:#e7eaec;transform:none;overflow:hidden;transition:max-height .55s var(--ease),opacity .35s,padding .4s,visibility .35s}
+.r .qr.open{max-height:330px;padding:6px;opacity:1;visibility:visible;overflow:auto}
 </style>
 <script>
 /* Blocage du clic droit et des raccourcis d'inspection */
@@ -350,20 +364,23 @@ function panel(me){
   let cur = null, tab = 'ann', menuOpen = true, live = false, sel = new Set(), status = {}, stream, peer, pr, calls = [], conns = {}, auto = false, at, jdur = 6, jing = false, busyUntil = 0, jEnd = 0, measuring = false, talkId = 0, SND = {};
   const date = () => new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
   app.innerHTML = `<div class="top"><span>Bonjour, ${esc(me.global_name || me.username)}.</span><span><span class="clock" id="ck"></span> <button class="btn" id="out" style="margin-left:6px">Déconnexion</button></span></div>
-  <div class="srch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Rechercher un arrêt (ex. Châtelet)…" autocomplete="off" spellcheck="false"><div class="qr" id="qr"></div></div>
   <div class="bar open" id="mb"><span style="display:flex;gap:8px;align-items:center"><img src="${A.m}" referrerpolicy="no-referrer"></span><img class="arr" src="${A.wh}" referrerpolicy="no-referrer"></div>
   <div class="cards" id="cards"></div>
-  <div class="bar rer"><span style="display:flex;gap:8px;align-items:center"><img src="${A.rer}" referrerpolicy="no-referrer"></span><img src="${A.wh}" referrerpolicy="no-referrer"></div>
+  <div class="bar rer" id="rb"><span style="display:flex;gap:8px;align-items:center"><img src="${A.rer}" referrerpolicy="no-referrer"></span><img class="arr" src="${A.wh}" referrerpolicy="no-referrer"></div>
+  <div class="cards hide" id="cardsR"></div>
   <div id="sec"></div>`;
   const tick = () => $('#ck').textContent = date() + ' · ' + new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}); tick(); setInterval(tick, 20000);
   $('#out').onclick = () => { stop(); delete sessionStorage.mtrTk; location.href = SITE; };
   $('#mb').onclick = () => { menuOpen = !menuOpen; $('#mb').classList.toggle('open', menuOpen); $('#cards').classList.toggle('hide', !menuOpen); };
+  $('#rb').onclick = () => { const o = $('#rb').classList.toggle('open'); $('#cardsR').classList.toggle('hide', !o); };
   /* ---- Recherche d'arrêts + popup de choix des lignes ---- */
   const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   function stops(){ const m = new Map();
     Object.values(LINES).forEach(L => L.st.forEach((n, i) => { const k = norm(n); if (!k) return; if (!m.has(k)) m.set(k, {name: n, key: k, ls: []}); m.get(k).ls.push({l: L.id, i}); }));
     m.forEach(v => v.ls.sort((a, b) => ALL.indexOf(a.l) - ALL.indexOf(b.l))); return [...m.values()]; }
-  const q = $('#q'), qr = $('#qr'), hideQr = () => qr.classList.remove('open');
+  const sb = document.createElement('div'); sb.className = 'srch';
+  sb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Rechercher un arrêt (ex. Châtelet)…" autocomplete="off" spellcheck="false"><div class="qr" id="qr"></div>';
+  const q = $('#q', sb), qr = $('#qr', sb), hideQr = () => qr.classList.remove('open');
   function afterSel(l){
     if (!cur){ cur = l; tab = 'ann'; cards(); section(); $('#sec').scrollIntoView({behavior: 'smooth'}); }
     else if (tab === 'ann') annonces(); else { tab = 'ann'; section(); }
@@ -404,12 +421,14 @@ function panel(me){
   document.addEventListener('click', e => { if (!e.target.closest('.srch')) hideQr(); });
 
   function cards(){
-    const ids = [...ORDER, ...Object.keys(LINES).filter(i => !ORDER.includes(i) && LINES[i].st.length)];
-    $('#cards').innerHTML = ids.map((id, ix) => { const L = LINES[id], f = L.st[0] || '', t = L.st[L.st.length-1] || '';
-      return `<div class="card ${cur === id ? 'on' : ''}" data-l="${id}" style="--i:${ix}">${L.img ? `<img class="bg" src="${L.img}" style="object-position:${POS[id] || '50% 50%'}" referrerpolicy="no-referrer">` : `<div class="bg" style="background:linear-gradient(160deg,${L.c},#000b)"></div><div class="bdg" style="background:${L.c}">${id}</div>`}<div class="tx">${esc(f)}<br>${esc(t)}</div><img class="go" src="${A.wh}" referrerpolicy="no-referrer"></div>`; }).join('');
+    const ids = [...ORDER, ...Object.keys(LINES).filter(i => !ORDER.includes(i) && LINES[i].st.length)], isR = id => /^[A-E]$/.test(id);
+    const draw = (list, empty) => list.length ? list.map((id, ix) => { const L = LINES[id], f = L.st[0] || '', t = L.st[L.st.length-1] || '';
+      return `<div class="card ${cur === id ? 'on' : ''}" data-l="${id}" style="--i:${ix}">${L.img ? `<img class="bg" src="${L.img}" style="object-position:${POS[id] || '50% 50%'}" referrerpolicy="no-referrer">` : `<div class="bg" style="background:linear-gradient(160deg,${L.c},#000b)"></div><div class="bdg" style="background:${L.c}">${id}</div>`}<div class="tx">${esc(f)}<br>${esc(t)}</div><img class="go" src="${A.wh}" referrerpolicy="no-referrer"></div>`; }).join('') : `<div class="empty">${empty}</div>`;
+    $('#cards').innerHTML = draw(ids.filter(i => !isR(i)), 'Aucune ligne de métro.');
+    $('#cardsR').innerHTML = draw(ids.filter(isR), 'Aucune station RER pour le moment. Créez-en une dans l\'onglet Stations.');
     document.querySelectorAll('.card').forEach(c => c.onclick = () => { cur = c.dataset.l; tab = 'ann'; cards(); section(); $('#sec').scrollIntoView({behavior:'smooth'}); });
   }
-  $('#cards').classList.add('first'); cards(); setTimeout(() => $('#cards').classList.remove('first'), 3500);
+  ['#cards', '#cardsR'].forEach(i => $(i).classList.add('first')); cards(); setTimeout(() => ['#cards', '#cardsR'].forEach(i => $(i).classList.remove('first')), 3500);
 
   function section(){
     const L = LINES[cur], still = section.cur === cur; section.cur = cur;
@@ -440,8 +459,9 @@ function panel(me){
       ${AUTO.map(f => `<div class="ar"><button class="annb" data-a="${esc(f)}">▶ ${esc(nm(f))}<small>auto</small></button></div>`).join('')}
       ${Object.entries(SND).map(([k, n]) => `<div class="ar"><button class="annb" data-a="db:${esc(k)}">▶ ${esc(n)}</button><button class="x" data-x="${esc(k)}">×</button></div>`).join('')}
       <label class="btn" style="display:block;text-align:center;margin-top:6px">+ Importer une annonce<input id="imp" type="file" accept="audio/*,.mp3" multiple hidden></label>
-      <hr style="margin:10px 0;border:0;border-top:1px solid #8a8a8a">` +
+      <hr style="margin:10px 0;border:0;border-top:1px solid #8a8a8a"><div id="sq"></div>` +
       items.map(([l, n]) => `<div class="row${shown.has(pid(l, n)) ? '' : ' new'}" data-u="${url(l, n)}" data-p="${pid(l, n)}">${bdg(l)}<span>${esc(n)} — /${slug(n)}/${l}</span><i class="dot ${status[pid(l, n)] || ''}"></i></div>`).join('');
+    const slot = $('#sq'); if (slot) slot.replaceWith(sb);                  // barre de recherche : juste sous la ligne de séparation
     $('#ta').onclick = toggleAuto;
     e.querySelectorAll('[data-a]').forEach(b => b.onclick = () => playAnn(b.dataset.a));
     e.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { const k = b.dataset.x; fb('soundlist/' + k, {method: 'DELETE'}).then(() => fb('sounddata/' + k, {method: 'DELETE'})).then(() => { delete SND[k]; side(); }).catch(() => toast('Suppression refusée.')); });
