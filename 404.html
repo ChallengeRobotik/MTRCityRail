@@ -84,6 +84,9 @@ select{padding:6px;margin:3px 3px 3px 0;border:1px solid #888;border-radius:3px;
 const CID = '1581360558266130553';   // Identifiant du client Discord (public)
 const BASE = location.pathname.includes('/MTRCityRail/') ? '/MTRCityRail/' : '/';
 const SITE = location.origin + BASE;
+const DB = 'https://mtrcityrail-default-rtdb.europe-west1.firebasedatabase.app';
+const fb = (p, o) => fetch(DB + '/' + p + '.json', o).then(r => { if (!r.ok) throw 0; return r.json(); });
+let FB_IDS = {}; const SKEY = {};
 const AUDIO = BASE;   // dossier des .mp3 (racine du dépôt)
 const JINGLE = 'Ile De France Mobilités Jingle 2026.mp3';
 const AUTO = ['Annonce RATP Pickpocket.mp3', 'Annonce sonore Fin ticket t+.mp3'];
@@ -127,8 +130,11 @@ const esc = x => String(x).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'
 /* ================= ROUTAGE ================= */
 document.head.insertAdjacentHTML('beforeend',`<style>@font-face{font-family:Parisine;font-weight:100 900;src:url(${BASE}Parisine.otf) format("opentype")}</style>`);
 const parts = location.pathname.slice(BASE.length).split('/').filter(Boolean);
-merge(EXTRA_STATIONS, 1); merge(lsGet(), 0);
-parts.length >= 2 ? listener(decodeURIComponent(parts[0]), decodeURIComponent(parts[1])) : admin();
+merge(EXTRA_STATIONS, 1);
+const loadSt = () => fb('stations').then(j => Object.entries(j || {}).forEach(([l, o]) => { if (!LINES[l]) return;
+  Object.entries(o).forEach(([k, n]) => { if (typeof n !== 'string') return; SKEY[l + '|' + n] = k; if (!LINES[l].st.includes(n)) LINES[l].st.push(n); }); })).catch(() => {});
+Promise.race([loadSt(), new Promise(r => setTimeout(r, 3500))]).then(() =>
+  parts.length >= 2 ? listener(decodeURIComponent(parts[0]), decodeURIComponent(parts[1])) : admin());
 
 /* ================= PAGE AUDITEUR (/Station/Ligne) ================= */
 function listener(sl, ln){
@@ -159,8 +165,7 @@ function token(){
   if (location.hash) history.replaceState(null, '', location.pathname);
   return sessionStorage.mtrTk;
 }
-const extra = () => { try { return JSON.parse(localStorage.mtrIds || '{}') } catch(e) { return {} } };
-const allowed = () => Object.assign({}, extra(), OWNERS);   // les ids de base ne sont jamais supprimables
+const allowed = () => Object.assign({}, FB_IDS, OWNERS);   // les 5 IDs du code ne sont jamais supprimables
 function loginScreen(msg){
   app.innerHTML = `<div class="center" style="background-image:linear-gradient(#000b,#000b),url(${LINES['3bis'].img})"><div class="box">
    <img src="${A.m}" height="44" referrerpolicy="no-referrer"><h1>MTR CityRail</h1><p>${msg || 'Espace réservé au personnel. Connectez-vous avec Discord.'}</p>
@@ -175,6 +180,7 @@ async function admin(){
   try {
     const r = await fetch('https://discord.com/api/users/@me', {headers:{Authorization:'Bearer ' + tk}});
     if (!r.ok) throw 0; const me = await r.json();
+    await fb('allowed').then(j => Object.entries(j || {}).forEach(([i, v]) => FB_IDS[i] = [v.n, v.r])).catch(() => {});
     if (!allowed()[me.id]){ delete sessionStorage.mtrTk; return loginScreen(`Accès refusé pour ${esc(me.username)} (${esc(me.id)}). Demandez à un administrateur de vous ajouter.`); }
     panel(me);
   } catch(e){ delete sessionStorage.mtrTk; loginScreen('Connexion expirée. Reconnectez-vous.'); }
@@ -230,37 +236,37 @@ function panel(me){
     e.querySelectorAll('.row[data-u]').forEach(r => r.onclick = () => navigator.clipboard.writeText(r.dataset.u).then(() => toast('URL copiée')));
   }
   function stations(){
-    $('#bt').innerHTML = `<button class="btn" id="ex">Exporter les stations</button>`;
-    const loc = lsGet(), rows = Object.entries(loc).flatMap(([l, a]) => a.map(n => `<div class="row"><b style="background:${LINES[l]?.c}">${l}</b><span>${esc(n)} — /${slug(n)}/${l}</span><button class="x" data-l="${l}" data-n="${esc(n)}">×</button></div>`)).join('');
+    $('#bt').innerHTML = '';
+    const rows = Object.keys(SKEY).map(k => { const l = k.split('|')[0], n = k.slice(l.length + 1); return `<div class="row"><b style="background:${LINES[l].c}">${l}</b><span>${esc(n)} — /${slug(n)}/${l}</span><button class="x" data-k="${esc(k)}">×</button></div>`; }).join('');
     $('#mn').innerHTML = `<div class="l acc"><h3>Créer une station</h3><input id="sn" placeholder="Nom de la station"><select id="sl">${ALL.map(i => `<option value="${i}" ${i === cur ? 'selected' : ''}>${lbl(i)}</option>`).join('')}</select>
-      <button class="btn" id="sa" style="margin-top:6px;width:fit-content">Créer la station</button>
-      </div>
-      <div class="r"><div class="hint">Stations ajoutées ici :</div>${rows || '<div class="hint">Aucune.</div>'}</div>`;
-    $('#sa').onclick = () => {
+      <button class="btn" id="sa" style="margin-top:6px;width:fit-content">Créer la station</button></div><div class="r">${rows}</div>`;
+    $('#sa').onclick = async () => {
       const n = $('#sn').value.trim().replace(/\s+/g, ' '), l = $('#sl').value;
-      if (n.length < 2 || !slug(n)) return toast('Nom de station invalide');
+      if (n.length < 2 || n.length > 60 || !slug(n)) return toast('Nom de station invalide');
       if (LINES[l].st.includes(n)) return toast('Cette station existe déjà sur cette ligne');
-      const o = lsGet(); (o[l] = o[l] || []).push(n); localStorage.mtrSt = JSON.stringify(o); LINES[l].st.push(n);
-      cards(); stations(); toast('Créée : /' + slug(n) + '/' + l);
+      try { const r = await fb('stations/' + l, {method: 'POST', body: JSON.stringify(n)}); SKEY[l + '|' + n] = r.name; LINES[l].st.push(n); cards(); stations(); toast('Créée : /' + slug(n) + '/' + l); }
+      catch(e){ toast('Écriture Firebase refusée : vérifiez les règles.'); }
     };
-    document.querySelectorAll('[data-n]').forEach(b => b.onclick = () => {
+    document.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => {
       if (live) return toast('Coupez la parole avant.');
-      const l = b.dataset.l, n = b.dataset.n, o = lsGet(); o[l] = (o[l] || []).filter(x => x !== n); if (!o[l].length) delete o[l];
-      localStorage.mtrSt = JSON.stringify(o);
-      if (!REPO.has(l + '|' + n)) LINES[l].st = LINES[l].st.filter(x => x !== n);
-      sel.clear(); cards(); stations();
+      const k = b.dataset.k, l = k.split('|')[0], n = k.slice(l.length + 1);
+      try { await fb('stations/' + l + '/' + SKEY[k], {method: 'DELETE'}); delete SKEY[k]; LINES[l].st = LINES[l].st.filter(x => x !== n); sel.clear(); cards(); stations(); }
+      catch(e){ toast('Suppression refusée.'); }
     });
-    $('#ex').onclick = () => { const o = {}; Object.values(LINES).forEach(L => { const a = L.st.filter(n => !BASEST[L.id].includes(n)); if (a.length) o[L.id] = a; });
-      navigator.clipboard.writeText(JSON.stringify(o, null, 1)).then(() => toast('JSON copié : collez-le dans EXTRA_STATIONS')); };
   }
   function acces(){
     $('#bt').innerHTML = '';
-    const ids = allowed();
-    $('#mn').innerHTML = `<div class="l acc"><h3>Ajouter un accès</h3><input id="ni" placeholder="ID Discord"><input id="nn" placeholder="Nom (facultatif)"><button class="btn" id="ad" style="margin-top:6px;width:fit-content">Autoriser</button>
-      </div>
-      <div class="r">${Object.entries(ids).map(([id,[nm,ro]]) => `<div class="row"><span>${esc(nm)} — ${esc(ro||'Autorisé')}<br>${esc(id)}</span>${OWNERS[id] ? '' : `<button class="x" data-d="${esc(id)}">×</button>`}</div>`).join('')}</div>`;
-    $('#ad').onclick = () => { const id = $('#ni').value.trim(); if (!/^\d{15,22}$/.test(id)) return toast('ID Discord invalide'); const x = extra(); x[id] = [$('#nn').value.trim() || 'Invité', 'Autorisé']; localStorage.mtrIds = JSON.stringify(x); acces(); toast('Accès ajouté'); };
-    document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const x = extra(); delete x[b.dataset.d]; localStorage.mtrIds = JSON.stringify(x); acces(); });
+    $('#mn').innerHTML = `<div class="l acc"><h3>Ajouter un accès</h3><input id="ni" placeholder="ID Discord"><input id="nn" placeholder="Nom (facultatif)"><button class="btn" id="ad" style="margin-top:6px;width:fit-content">Autoriser</button></div>
+      <div class="r">${Object.entries(allowed()).map(([id, [nm, ro]]) => `<div class="row"><span>${esc(nm)} — ${esc(ro || 'Autorisé')}<br>${esc(id)}</span>${OWNERS[id] ? '' : `<button class="x" data-d="${esc(id)}">×</button>`}</div>`).join('')}</div>`;
+    $('#ad').onclick = async () => {
+      const id = $('#ni').value.trim(); if (!/^\d{15,22}$/.test(id)) return toast('ID Discord invalide');
+      const v = {n: $('#nn').value.trim().slice(0, 40) || 'Invité', r: 'Autorisé'};
+      try { await fb('allowed/' + id, {method: 'PUT', body: JSON.stringify(v)}); FB_IDS[id] = [v.n, v.r]; acces(); toast('Accès ajouté'); }
+      catch(e){ toast('Écriture Firebase refusée : vérifiez les règles.'); }
+    };
+    document.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => {
+      try { await fb('allowed/' + b.dataset.d, {method: 'DELETE'}); delete FB_IDS[b.dataset.d]; acces(); } catch(e){ toast('Suppression refusée.'); }
+    });
   }
   const ja = new Audio(AUDIO + encodeURIComponent(JINGLE)); ja.preload = 'metadata'; ja.onloadedmetadata = () => jdur = ja.duration || 6;
   const targets = () => [...sel].map(k => { const [l, i] = k.split('|'); return pid(l, LINES[l].st[+i]); });
