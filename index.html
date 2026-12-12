@@ -217,6 +217,9 @@ body{background-size:170% 170%;animation:bgmove 26s ease-in-out infinite alterna
 .r .srch svg{left:14px;top:12px;width:18px;height:18px}
 .r .qr{position:static;margin-top:6px;padding:0 6px;max-height:0;opacity:0;visibility:hidden;box-shadow:none;background:#e7eaec;transform:none;overflow:hidden;transition:max-height .55s var(--ease),opacity .35s,padding .4s,visibility .35s}
 .r .qr.open{max-height:330px;padding:6px;opacity:1;visibility:visible;overflow:auto}
+
+.bar .pict{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#fff;flex:none}.bar .pict img{height:20px;width:20px}
+.bdg.ic{background:none!important;border:0;width:auto;height:auto;border-radius:0;filter:drop-shadow(0 2px 5px #0007)}
 </style>
 <script>
 /* Blocage du clic droit et des raccourcis d'inspection */
@@ -261,21 +264,27 @@ const LINES = {
  '3bis':{id:'3bis',c:'#a0d3e1',img:N+'1797094047-ligne-3bis-mf67.jpg',st:S("Gambetta|Pelleport|Saint-Fargeau|Porte des Lilas")}};
 const ORDER = ['1','8','11','7bis','3bis'];
 const COL={'2':'#0064b0','3':'#9f9825','4':'#c04191','5':'#f28e42','6':'#83c491','7':'#f3a4ba','9':'#d5c900','10':'#e3b32a','12':'#00814f','13':'#98d4e2','14':'#662483',A:'#e2231a',B:'#5291ce',C:'#f99d1c',D:'#5e9620',E:'#bd76a1'};
+Object.assign(COL,{'15':'#b6004d','16':'#e1708f','17':'#c4a000','18':'#00a88f',
+ H:'#84553b',J:'#cec73d',K:'#9b993e',L:'#7584bc',N:'#00a88f',P:'#f58f53',R:'#f59bbb',U:'#b94e9a',V:'#a0a025',
+ T1:'#0f5fa8',T2:'#c04191',T3a:'#f28e42',T3b:'#00814f',T4:'#e2b320',T5:'#6e3a8c',T6:'#d3251c',T7:'#704b1c',T8:'#b09fcb',T9:'#dc5b27',T10:'#a0522d',T11:'#e87722',T12:'#a8173a',T13:'#6a3f94'});
 Object.keys(COL).forEach(id=>LINES[id]={id,c:COL[id],img:'',st:[]});
-const ALL=['1','2','3','3bis','4','5','6','7','7bis','8','9','10','11','12','13','14','A','B','C','D','E'];
-const lbl=id=>/^[A-E]$/.test(id)?'RER '+id:'Métro '+id;
+const ALL=['1','2','3','3bis','4','5','6','7','7bis','8','9','10','11','12','13','14','15','16','17','18','A','B','C','D','E','H','J','K','L','N','P','R','U','V','T1','T2','T3a','T3b','T4','T5','T6','T7','T8','T9','T10','T11','T12','T13'];
+const kind=id=>/^[A-E]$/.test(id)?'rer':/^[HJKLNPRUV]$/.test(id)?'train':/^T\d/.test(id)?'tram':'metro';
+const lbl=id=>({rer:'RER ',train:'Transilien ',tram:'Tram ',metro:'Métro '})[kind(id)]+id;
 const BASEST={};Object.values(LINES).forEach(L=>BASEST[L.id]=L.st.slice());
 const REPO=new Set();
 const ICE = {iceServers: [{urls: 'stun:stun.l.google.com:19302'}]};
 const gathered = pc => new Promise(r => { if (pc.iceGatheringState === 'complete') return r(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); setTimeout(r, 2500); });
 const WK = 'https://upload.wikimedia.org/wikipedia/commons/', TH = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/';
-const ICON = {
- '1': TH + '3/30/Paris_transit_icons_-_M%C3%A9tro_1.svg/250px-Paris_transit_icons_-_M%C3%A9tro_1.svg.png',
- '3bis': WK + '4/49/Paris_transit_icons_-_M%C3%A9tro_3bis.svg',
- '7bis': WK + 'a/ad/Paris_transit_icons_-_M%C3%A9tro_7bis.svg',
- '8': TH + 'e/e8/Paris_transit_icons_-_M%C3%A9tro_8.svg/250px-Paris_transit_icons_-_M%C3%A9tro_8.svg.png',
- '11': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSzReCB4NYyZ4wPwGGJT-bUVm_25iNIP7A1qqyAOAjwsQ&s=10'};
-const bdg = (id, z = 22) => ICON[id] ? `<img src="${ICON[id]}" referrerpolicy="no-referrer" style="height:${z}px;width:${z}px">` : `<b style="background:${LINES[id].c}">${id}</b>`;
+const IC = f => 'https://commons.wikimedia.org/wiki/Special:FilePath/Paris_transit_icons_-_' + f + '.svg?width=128';
+const ICON = {};
+['1','2','3','3bis','4','5','6','7','7bis','8','9','10','11','12','13','14','15','16','17','18'].forEach(i => ICON[i] = IC('M%C3%A9tro_' + i));
+['A','B','C','D','E'].forEach(i => ICON[i] = IC('RER_' + i));
+['H','J','K','L','N','P','R','U','V'].forEach(i => ICON[i] = IC('Train_' + i));
+['1','2','3a','3b','4','5','6','7','8','9','10','11','12','13'].forEach(i => ICON['T' + i] = IC('Tram_' + i));
+const PICT = {train: IC('Train'), tram: IC('Tram')};
+const fbk = id => `<b style="background:${LINES[id].c}">${id}</b>`;   // pastille de secours si l'icône ne charge pas
+const bdg = (id, z = 22) => ICON[id] ? `<img src="${ICON[id]}" alt="${id}" onerror="this.outerHTML='${fbk(id).replace(/"/g, '&quot;')}'" referrerpolicy="no-referrer" style="height:${z}px;width:${z}px">` : fbk(id);
 /* Stations ajoutées pour tout le monde : collez ici le JSON copié par « Exporter les stations », ex. {"4":["Nouvelle Station"]} */
 const EXTRA_STATIONS = {};
 const lsGet=()=>{try{return JSON.parse(localStorage.mtrSt||'{}')}catch(e){return{}}};
@@ -368,11 +377,15 @@ function panel(me){
   <div class="cards" id="cards"></div>
   <div class="bar rer" id="rb"><span style="display:flex;gap:8px;align-items:center"><img src="${A.rer}" referrerpolicy="no-referrer"></span><img class="arr" src="${A.wh}" referrerpolicy="no-referrer"></div>
   <div class="cards hide" id="cardsR"></div>
+  <div class="bar rer" id="tb"><span style="display:flex;gap:8px;align-items:center"><span class="pict"><img src="${PICT.train}" referrerpolicy="no-referrer"></span><b>Transilien</b></span><img class="arr" src="${A.wh}" referrerpolicy="no-referrer"></div>
+  <div class="cards hide" id="cardsT"></div>
+  <div class="bar rer" id="wb"><span style="display:flex;gap:8px;align-items:center"><span class="pict"><img src="${PICT.tram}" referrerpolicy="no-referrer"></span><b>Tramway</b></span><img class="arr" src="${A.wh}" referrerpolicy="no-referrer"></div>
+  <div class="cards hide" id="cardsW"></div>
   <div id="sec"></div>`;
   const tick = () => $('#ck').textContent = date() + ' · ' + new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}); tick(); setInterval(tick, 20000);
   $('#out').onclick = () => { stop(); delete sessionStorage.mtrTk; location.href = SITE; };
   $('#mb').onclick = () => { menuOpen = !menuOpen; $('#mb').classList.toggle('open', menuOpen); $('#cards').classList.toggle('hide', !menuOpen); };
-  $('#rb').onclick = () => { const o = $('#rb').classList.toggle('open'); $('#cardsR').classList.toggle('hide', !o); };
+  [['rb', 'cardsR'], ['tb', 'cardsT'], ['wb', 'cardsW']].forEach(([b, c]) => $('#' + b).onclick = () => { const o = $('#' + b).classList.toggle('open'); $('#' + c).classList.toggle('hide', !o); });
   /* ---- Recherche d'arrêts + popup de choix des lignes ---- */
   const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   function stops(){ const m = new Map();
@@ -421,14 +434,17 @@ function panel(me){
   document.addEventListener('click', e => { if (!e.target.closest('.srch')) hideQr(); });
 
   function cards(){
-    const ids = [...ORDER, ...Object.keys(LINES).filter(i => !ORDER.includes(i) && LINES[i].st.length)], isR = id => /^[A-E]$/.test(id);
+    const ids = [...ORDER, ...Object.keys(LINES).filter(i => !ORDER.includes(i) && LINES[i].st.length).sort((a, b) => ALL.indexOf(a) - ALL.indexOf(b))];
     const draw = (list, empty) => list.length ? list.map((id, ix) => { const L = LINES[id], f = L.st[0] || '', t = L.st[L.st.length-1] || '';
-      return `<div class="card ${cur === id ? 'on' : ''}" data-l="${id}" style="--i:${ix}">${L.img ? `<img class="bg" src="${L.img}" style="object-position:${POS[id] || '50% 50%'}" referrerpolicy="no-referrer">` : `<div class="bg" style="background:linear-gradient(160deg,${L.c},#000b)"></div><div class="bdg" style="background:${L.c}">${id}</div>`}<div class="tx">${esc(f)}<br>${esc(t)}</div><img class="go" src="${A.wh}" referrerpolicy="no-referrer"></div>`; }).join('') : `<div class="empty">${empty}</div>`;
-    $('#cards').innerHTML = draw(ids.filter(i => !isR(i)), 'Aucune ligne de métro.');
-    $('#cardsR').innerHTML = draw(ids.filter(isR), 'Aucune station RER pour le moment. Créez-en une dans l\'onglet Stations.');
+      return `<div class="card ${cur === id ? 'on' : ''}" data-l="${id}" style="--i:${ix}">${L.img ? `<img class="bg" src="${L.img}" style="object-position:${POS[id] || '50% 50%'}" referrerpolicy="no-referrer">` : `<div class="bg" style="background:linear-gradient(160deg,${L.c},#000b)"></div>` + (ICON[id] ? `<div class="bdg ic">${bdg(id, 38)}</div>` : `<div class="bdg" style="background:${L.c}">${id}</div>`)}<div class="tx">${esc(f)}<br>${esc(t)}</div><img class="go" src="${A.wh}" referrerpolicy="no-referrer"></div>`; }).join('') : `<div class="empty">${empty}</div>`;
+    const g = k => ids.filter(i => kind(i) === k);
+    $('#cards').innerHTML = draw(g('metro'), 'Aucune ligne de métro.');
+    $('#cardsR').innerHTML = draw(g('rer'), 'Aucune station RER pour le moment. Créez-en une dans l\'onglet Stations.');
+    $('#cardsT').innerHTML = draw(g('train'), 'Aucune station Transilien pour le moment. Créez-en une dans l\'onglet Stations.');
+    $('#cardsW').innerHTML = draw(g('tram'), 'Aucune station de tramway pour le moment. Créez-en une dans l\'onglet Stations.');
     document.querySelectorAll('.card').forEach(c => c.onclick = () => { cur = c.dataset.l; tab = 'ann'; cards(); section(); $('#sec').scrollIntoView({behavior:'smooth'}); });
   }
-  ['#cards', '#cardsR'].forEach(i => $(i).classList.add('first')); cards(); setTimeout(() => ['#cards', '#cardsR'].forEach(i => $(i).classList.remove('first')), 3500);
+  const GRP = ['#cards', '#cardsR', '#cardsT', '#cardsW']; GRP.forEach(i => $(i).classList.add('first')); cards(); setTimeout(() => GRP.forEach(i => $(i).classList.remove('first')), 3500);
 
   function section(){
     const L = LINES[cur], still = section.cur === cur; section.cur = cur;
