@@ -349,14 +349,53 @@ function listener(sl, ln){
     <div class="pill"><div class="wave" id="w">${'<i></i>'.repeat(9)}</div><span class="idle">En attente d'une annonce…</span><span class="act">Annonce en cours…</span></div>
     <p class="nfhint" id="sh">Touchez la page une fois pour activer le son.</p><audio id="au" autoplay></audio></div>`;
   const au = $('#au'), st = $('#st'), w = $('#w'), pend = []; let busy = false;
+  /* ---- Effet « sonorisation de gare » : micro + résonance (réglages dans FX) ---- */
+  const FX = {on: true, reverb: .2, click: true};          // reverb : 0 → 0.4 (niveau de résonance) ; click : petit « toc » de micro au début/fin
+  let ctx, bus, lpf, liveG, liveSrc;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (FX.on && AC){
+      ctx = new AC();
+      const flt = (type, f, q, g) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; if (g) n.gain.value = g; return n; };
+      const hp = flt('highpass', 280, .7), box = flt('peaking', 1100, 2.2, 3), pres = flt('peaking', 2600, .9, 4);   // voix « haut-parleur » : sans graves, légère résonance de pavillon, présence
+      lpf = flt('lowpass', 5400, .7);
+      const sat = ctx.createWaveShaper(), cv = new Float32Array(1024);
+      for (let i = 0; i < 1024; i++){ const x = i / 512 - 1; cv[i] = Math.tanh(1.5 * x) / Math.tanh(1.5); }     // saturation douce (micro / ampli)
+      sat.curve = cv; sat.oversample = '2x';
+      const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -22; comp.knee.value = 18; comp.ratio.value = 3.5; comp.attack.value = .006; comp.release.value = .2;
+      const out = ctx.createGain(); out.gain.value = 1.1;
+      const dry = ctx.createGain(); dry.gain.value = .85;
+      const pre = ctx.createDelay(.2); pre.delayTime.value = .03;
+      const rev = ctx.createConvolver(), wet = ctx.createGain(); wet.gain.value = FX.reverb;
+      const n = Math.floor(ctx.sampleRate * 1.5), ir = ctx.createBuffer(2, n, ctx.sampleRate);                  // réponse impulsionnelle synthétique : hall de gare
+      for (let c = 0; c < 2; c++){ const d = ir.getChannelData(c); let l = 0;
+        for (let i = 0; i < n; i++){ const t = i / n; l += (.55 * Math.exp(-t * 5) + .06) * ((Math.random() * 2 - 1) - l); d[i] = l * Math.pow(1 - t, 3) * (i < 40 ? i / 40 : 1); } }
+      rev.buffer = ir;
+      bus = ctx.createGain();
+      bus.connect(hp); hp.connect(box); box.connect(pres); pres.connect(lpf); lpf.connect(sat); sat.connect(comp);
+      comp.connect(dry); dry.connect(out); comp.connect(pre); pre.connect(rev); rev.connect(wet); wet.connect(out); out.connect(ctx.destination);
+      liveG = ctx.createGain(); liveG.connect(bus);
+    }
+  } catch(e){ ctx = null; }
+  const fx = a => { if (ctx) try { ctx.createMediaElementSource(a).connect(bus); } catch(e){} return a; };          // passe un <Audio> dans la chaîne d'effets
+  const liveIn = s => { if (!ctx) return false; try { if (liveSrc) liveSrc.disconnect(); liveSrc = ctx.createMediaStreamSource(s); liveSrc.connect(liveG); au.muted = true; return true; } catch(e){ liveSrc = null; return false; } };
+  const liveVol = () => { if (liveSrc) liveG.gain.value = busy ? 0 : 1; else au.muted = busy; };
+  const pop = () => { if (!ctx || !FX.click || ctx.state !== 'running') return;                                         // « toc » de micro qu'on ouvre / qu'on referme
+    const n = Math.floor(ctx.sampleRate * .09), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++){ const t = i / ctx.sampleRate; d[i] = (Math.random() * 2 - 1) * Math.exp(-t * 140) * .5 + Math.sin(6.283 * 150 * t) * Math.exp(-t * 55) * .6; }
+    const s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = .22; s.buffer = b; s.connect(g); g.connect(lpf); s.start(); };
   const ev = ['pointerdown', 'keydown', 'touchstart'];
-  const go = a => a.play().catch(() => { pend.push(a); const h = $('#sh'); if (h) h.classList.add('show'); });                       // si le navigateur bloque : on rejoue au premier contact
-  const unlock = () => { const h = $('#sh'); if (h) h.classList.remove('show'); while (pend.length) pend.shift().play().catch(() => {}); ev.forEach(e => removeEventListener(e, unlock)); };
+  const hint = () => { const h = $('#sh'); if (h) h.classList.add('show'); };
+  const go = a => { if (ctx && ctx.state !== 'running'){ ctx.resume().catch(() => {}); pend.push(a); hint(); return; }
+    a.play().catch(() => { pend.push(a); hint(); }); };                       // si le navigateur bloque : on rejoue au premier contact
+  const flush = () => { const h = $('#sh'); if (h) h.classList.remove('show'); while (pend.length) pend.shift().play().catch(() => {}); };
+  const unlock = () => { ev.forEach(e => removeEventListener(e, unlock)); if (ctx && ctx.state !== 'running') ctx.resume().then(flush, flush); else flush(); };
+  if (ctx) ctx.onstatechange = () => { if (ctx.state === 'running') flush(); };
   ev.forEach(e => addEventListener(e, unlock));
   const src = f => /^db:[-\w]+$/.test(f) ? fb('sounddata/' + f.slice(3)) : Promise.resolve(AUDIO + encodeURIComponent(f));
-  const seq = async fs => { const f = fs.shift(); if (!f){ busy = false; au.muted = false; w.classList.toggle('on', !!pc); return; } busy = true; w.classList.add('on');
+  const seq = async fs => { const f = fs.shift(); if (!f){ busy = false; liveVol(); pop(); w.classList.toggle('on', !!pc); return; } if (!busy) pop(); busy = true; w.classList.add('on');
     let u; try { u = await src(f); } catch(e){ return seq(fs); }
-    const a = new Audio(u); a.onended = a.onerror = () => seq(fs); go(a); };
+    const a = fx(new Audio(u)); a.onended = a.onerror = () => seq(fs); go(a); };
   const id = pid(L.id, name); let pc, last = {};
   const beat = () => fb('presence/' + id, {method: 'PUT', body: '' + Date.now()}).catch(() => {}); beat(); setInterval(beat, 20000);
   const sse = (p, fn) => { let first = true; const es = new EventSource(DB + '/' + p + '.json'); es.addEventListener('put', e => { fn(JSON.parse(e.data).data, first); first = false; }); };
@@ -365,10 +404,11 @@ function listener(sl, ln){
     const fs = Object.values(d.f || {}).filter(f => f === JINGLE || AUTO.includes(f) || /^db:[-\w]+$/.test(f)); if (fs.length) seq(fs);
   });
   sse('rtc/' + id + '/o', async (o, first) => {          // prise de parole en direct (WebRTC)
-    if (pc){ pc.close(); pc = null; au.srcObject = null; if (!busy) w.classList.remove('on'); }
-    if (first || !o || !o.sdp) return;
+    const had = !!pc;
+    if (pc){ pc.close(); pc = null; au.srcObject = null; if (liveSrc){ liveSrc.disconnect(); liveSrc = null; } if (!busy) w.classList.remove('on'); }
+    if (first || !o || !o.sdp){ if (had && !busy) pop(); return; }
     const p = pc = new RTCPeerConnection(ICE);
-    p.ontrack = e => { au.muted = busy; au.srcObject = e.streams[0]; go(au); w.classList.add('on'); };
+    p.ontrack = e => { au.srcObject = e.streams[0]; liveIn(e.streams[0]); liveVol(); if (!busy) pop(); go(au); w.classList.add('on'); };
     await p.setRemoteDescription({type: 'offer', sdp: o.sdp}); await p.setLocalDescription(await p.createAnswer()); await gathered(p);
     fb('rtc/' + id + '/a', {method: 'PUT', body: JSON.stringify({i: o.i, sdp: p.localDescription.sdp})}).catch(() => {});
   });
