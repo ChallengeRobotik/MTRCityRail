@@ -625,6 +625,23 @@ function panel(me){
   fb('soundlist').then(j => { Object.assign(SND, j || {}); side(); }).catch(() => {});
   function autoRun(){ if (!targets().length || live || busy()) return; playAnn(AUTO[Math.random() * AUTO.length | 0], true); }
   function toggleAuto(){ auto = !auto; clearInterval(at); if (auto){ at = setInterval(autoRun, 300000); if (!sel.size) toast('Cochez des stations pour diffuser.'); } side(); }
+  /* ===== Voix en direct pour le mod Minecraft (µ-law 16 kHz via Firebase) ===== */
+  let mcLive = null;
+  const ulaw = v => { let s = Math.max(-1, Math.min(1, v)) * 32767 | 0; const g = s < 0 ? 128 : 0; if (s < 0) s = -s;
+    s = Math.min(s, 32635) + 132; let e = 7; for (let m = 16384; !(s & m) && e > 0; m >>= 1) e--; return ~(g | e << 4 | (s >> (e + 3) & 15)) & 255; };
+  function mcStart(ts, st){
+    const ctx = new AudioContext(), src = ctx.createMediaStreamSource(st), node = ctx.createScriptProcessor(4096, 1, 1), mute = ctx.createGain();
+    const ses = Date.now() + Math.random().toString(36).slice(2, 6), step = ctx.sampleRate / 16000;
+    let buf = [], n = 0, pos = 0, chain = Promise.resolve(), warned = false;
+    const put = (p, v) => fb(p, {method: 'PUT', body: JSON.stringify(v)}).catch(() => { if (!warned){ warned = true; toast('Minecraft : écriture Firebase refusée'); } });
+    const send = () => { if (!buf.length) return; const b = btoa(String.fromCharCode(...buf)), k = 'rtc/_mc/' + ses + '/c' + n++; buf = []; chain = chain.then(() => put(k, b)); };
+    ts.forEach(t => put('rtc/' + t + '/mc', ses));
+    node.onaudioprocess = e => { const x = e.inputBuffer.getChannelData(0);
+      for (; pos < x.length; pos += step){ let sum = 0, c = 0; for (let i = pos | 0; i < Math.min(x.length, pos + step | 0); i++, c++) sum += x[i]; buf.push(ulaw(c ? sum / c : x[pos | 0])); }
+      pos -= x.length; if (buf.length >= 6400) send(); };
+    mute.gain.value = 0; src.connect(node); node.connect(mute); mute.connect(ctx.destination); ctx.resume();
+    return () => { node.onaudioprocess = null; send(); ctx.close(); setTimeout(() => chain.then(() => fb('rtc/_mc/' + ses, {method: 'DELETE'})).catch(() => {}), 8000); };
+  }
   async function talk(){
     if (live) return stop();
     if (busy()) return toast('Une annonce est en cours : patientez.');
@@ -646,10 +663,11 @@ function panel(me){
     await wait(jd * 1000 + 1500);                                           // durée du jingle + marge pour le délai réseau
     if (!live || me !== talkId) return;
     jing = false; ui(); beep(); toast('Jingle terminé : vous pouvez parler !');
-    await wait(450); if (live && stream) stream.getAudioTracks().forEach(k => k.enabled = true);
+    await wait(450); if (live && stream && me === talkId){ stream.getAudioTracks().forEach(k => k.enabled = true); mcLive = mcStart(ts, stream); }
   }
   function stop(){
     if (jing) busyUntil = Math.max(busyUntil, jEnd);                       // le jingle continue chez les auditeurs : annonces bloquées jusqu'à sa fin
+    if (mcLive){ mcLive(); mcLive = null; }
     live = false; jing = false; Object.entries(pcs).forEach(([t, pc]) => { pc.close(); delete pcs[t]; fb('rtc/' + t, {method: 'DELETE'}).catch(() => {}); });
     if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
     if (cur && tab === 'ann') annonces(); else ui();
