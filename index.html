@@ -630,22 +630,44 @@ function panel(me){
   fb('soundlist').then(j => { Object.assign(SND, j || {}); side(); }).catch(() => {});
   function autoRun(){ if (!targets().length || live || busy()) return; playAnn(AUTO[Math.random() * AUTO.length | 0], true); }
   function toggleAuto(){ auto = !auto; clearInterval(at); if (auto){ at = setInterval(autoRun, 300000); if (!sel.size) toast('Cochez des stations pour diffuser.'); } side(); }
-  /* ===== Voix en direct pour le mod Minecraft (µ-law 16 kHz via Firebase) ===== */
+  /* ===== Voix en direct pour le mod Minecraft : mêmes effets que la page station, µ-law 16 kHz via Firebase ===== */
   let mcLive = null;
   const ulaw = v => { let s = Math.max(-1, Math.min(1, v)) * 32767 | 0; const g = s < 0 ? 128 : 0; if (s < 0) s = -s;
     s = Math.min(s, 32635) + 132; let e = 7; for (let m = 16384; !(s & m) && e > 0; m >>= 1) e--; return ~(g | e << 4 | (s >> (e + 3) & 15)) & 255; };
   function mcStart(ts, st){
-    const ctx = new AudioContext(), src = ctx.createMediaStreamSource(st), node = ctx.createScriptProcessor(4096, 1, 1), mute = ctx.createGain();
+    const ctx = new AudioContext(), src = ctx.createMediaStreamSource(st), node = ctx.createScriptProcessor(2048, 1, 1), mute = ctx.createGain();
+    /* effets « sonorisation de gare » (mêmes réglages que la page station) */
+    const flt = (type, f, q, g) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; if (g) n.gain.value = g; return n; };
+    const hp = flt('highpass', 280, .7), box = flt('peaking', 1100, 2.2, 3), pres = flt('peaking', 2600, .9, 4), lpf = flt('lowpass', 5400, .7);
+    const sat = ctx.createWaveShaper(), cv = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++){ const x = i / 512 - 1; cv[i] = Math.tanh(1.5 * x) / Math.tanh(1.5); }
+    sat.curve = cv; sat.oversample = '2x';
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -22; comp.knee.value = 18; comp.ratio.value = 3.5; comp.attack.value = .006; comp.release.value = .2;
+    const out = ctx.createGain(), dry = ctx.createGain(), wet = ctx.createGain(), pre = ctx.createDelay(.2), rev = ctx.createConvolver();
+    out.gain.value = 1.1; dry.gain.value = .85; wet.gain.value = .2; pre.delayTime.value = .03;
+    const len = Math.floor(ctx.sampleRate * 1.5), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++){ const d = ir.getChannelData(c); let l = 0;
+      for (let i = 0; i < len; i++){ const t = i / len; l += (.55 * Math.exp(-t * 5) + .06) * ((Math.random() * 2 - 1) - l); d[i] = l * Math.pow(1 - t, 3) * (i < 40 ? i / 40 : 1); } }
+    rev.buffer = ir;
+    src.connect(hp); hp.connect(box); box.connect(pres); pres.connect(lpf); lpf.connect(sat); sat.connect(comp);
+    comp.connect(dry); dry.connect(out); comp.connect(pre); pre.connect(rev); rev.connect(wet); wet.connect(out);
+    const pop = () => { const n = Math.floor(ctx.sampleRate * .09), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);   // « toc » de micro
+      for (let i = 0; i < n; i++){ const t = i / ctx.sampleRate; d[i] = (Math.random() * 2 - 1) * Math.exp(-t * 140) * .5 + Math.sin(6.283 * 150 * t) * Math.exp(-t * 55) * .6; }
+      const s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = .22; s.buffer = b; s.connect(g); g.connect(lpf); s.start(); };
+    /* envoi par petits morceaux (0,2 s) pour limiter le délai */
     const ses = Date.now() + Math.random().toString(36).slice(2, 6), step = ctx.sampleRate / 16000;
-    let buf = [], n = 0, pos = 0, chain = Promise.resolve(), warned = false;
+    let buf = [], n = 0, pos = 0, busySend = false, chain = Promise.resolve(), warned = false;
     const put = (p, v) => fb(p, {method: 'PUT', body: JSON.stringify(v)}).catch(() => { if (!warned){ warned = true; toast('Minecraft : écriture Firebase refusée'); } });
-    const send = () => { if (!buf.length) return; const b = btoa(String.fromCharCode(...buf)), k = 'rtc/_mc/' + ses + '/c' + n++; buf = []; chain = chain.then(() => put(k, b)); };
+    const send = () => { if (!buf.length) return; const b = btoa(String.fromCharCode(...buf.splice(0, 16000))), k = 'rtc/_mc/' + ses + '/c' + n++;
+      busySend = true; chain = put(k, b).then(() => { busySend = false; }); };
     ts.forEach(t => put('rtc/' + t + '/mc', ses));
     node.onaudioprocess = e => { const x = e.inputBuffer.getChannelData(0);
       for (; pos < x.length; pos += step){ let sum = 0, c = 0; for (let i = pos | 0; i < Math.min(x.length, pos + step | 0); i++, c++) sum += x[i]; buf.push(ulaw(c ? sum / c : x[pos | 0])); }
-      pos -= x.length; if (buf.length >= 6400) send(); };
-    mute.gain.value = 0; src.connect(node); node.connect(mute); mute.connect(ctx.destination); ctx.resume();
-    return () => { node.onaudioprocess = null; send(); ctx.close(); setTimeout(() => chain.then(() => fb('rtc/_mc/' + ses, {method: 'DELETE'})).catch(() => {}), 8000); };
+      pos -= x.length; if (buf.length >= 3200 && !busySend) send(); };
+    mute.gain.value = 0; out.connect(node); node.connect(mute); mute.connect(ctx.destination); ctx.resume().then(pop);
+    return () => { try { src.disconnect(); } catch(e){} pop();             // « toc » de fin, puis on laisse finir la résonance
+      setTimeout(() => { node.onaudioprocess = null; chain.then(() => { send(); ctx.close(); });
+        setTimeout(() => fb('rtc/_mc/' + ses, {method: 'DELETE'}).catch(() => {}), 8000); }, 700); };
   }
   async function talk(){
     if (live) return stop();
